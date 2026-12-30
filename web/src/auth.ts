@@ -1,12 +1,12 @@
 export type ApiResult = { ok: boolean; status: number; data?: unknown };
 export async function identityRequest(
-  path: string, method: "GET" | "POST" | "DELETE",
-  body?: Record<string, string>, signal?: AbortSignal,
+  path: string, method: "GET" | "POST" | "PATCH" | "DELETE",
+  body?: Record<string, unknown>, signal?: AbortSignal,
 ): Promise<ApiResult> {
   try {
     const response = await fetch(`/api/v1/${path}`, {
       method, credentials: "same-origin", cache: "no-store", redirect: "error",
-      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) } : {}),
+      ...(method === "POST" || method === "PATCH" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) } : {}),
       signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
     });
     let data: unknown;
