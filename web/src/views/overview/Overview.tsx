@@ -1,4 +1,4 @@
-import { Icon } from "@/app/Workspace";
+import { AccountAction, Icon } from "@/app/Workspace";
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { HealthState } from "@/services/health";
@@ -10,6 +10,7 @@ export type OverviewProps = {
   status: HealthState;
   viewer: Viewer | undefined;
   viewerLoading: boolean;
+  navigate: (event: MouseEvent, path: string) => void;
   retry: () => void;
 };
 
@@ -17,8 +18,73 @@ export type OverviewProps = {
 export default function Overview(props: OverviewProps): JSX.Element {
   return (
     <div class="screen home">
-      <div class="page-heading">
-        <h1>{en.overviewTitle}</h1>
+      <div class="overview-flow">
+        <div class="overview-summary">
+          <div class="page-heading">
+            <h1>{en.overviewTitle}</h1>
+          </div>
+          <Surface class="account-card">
+            <h2>{en.accountTitle}</h2>
+            <Show
+              when={props.viewer}
+              fallback={
+                <p>
+                  {props.viewerLoading
+                    ? en.accountChecking
+                    : en.sessionUnavailable}
+                </p>
+              }
+            >
+              {(viewer) => (
+                <p>
+                  {viewer().kind === "member"
+                    ? en.accountActive
+                    : en.accountUnavailable}
+                </p>
+              )}
+            </Show>
+          </Surface>
+        </div>
+        <AccountAction
+          member={props.viewer?.kind === "member"}
+          route="overview"
+          navigate={props.navigate}
+        />
+        <Surface class="status-card">
+          <div class="surface-header">
+            <h2>{en.statusTitle}</h2>
+            <Button
+              variant="quiet"
+              disabled={props.status === "loading"}
+              onClick={props.retry}
+            >
+              {en.retry}
+            </Button>
+          </div>
+          <Feedback
+            kind={
+              props.status === "ready"
+                ? "ready"
+                : props.status === "loading"
+                  ? "loading"
+                  : "error"
+            }
+            title={
+              props.status === "ready"
+                ? en.ready
+                : props.status === "loading"
+                  ? en.loading
+                  : en.unavailable
+            }
+            description={
+              props.status === "ready"
+                ? en.readyDescription
+                : props.status === "loading"
+                  ? en.loadingDescription
+                  : en.unavailableDescription
+            }
+          />
+        </Surface>
       </div>
       <section class="shortcuts">
         <h2>Quick access</h2>
@@ -43,60 +109,6 @@ export default function Overview(props: OverviewProps): JSX.Element {
           </a>
         </div>
       </section>
-      <Surface class="status-card">
-        <div class="surface-header">
-          <h2>{en.statusTitle}</h2>
-          <Button
-            variant="quiet"
-            disabled={props.status === "loading"}
-            onClick={props.retry}
-          >
-            {en.retry}
-          </Button>
-        </div>
-        <Feedback
-          kind={
-            props.status === "ready"
-              ? "ready"
-              : props.status === "loading"
-                ? "loading"
-                : "error"
-          }
-          title={
-            props.status === "ready"
-              ? en.ready
-              : props.status === "loading"
-                ? en.loading
-                : en.unavailable
-          }
-          description={
-            props.status === "ready"
-              ? en.readyDescription
-              : props.status === "loading"
-                ? en.loadingDescription
-                : en.unavailableDescription
-          }
-        />
-      </Surface>
-      <Surface class="account-card">
-        <h2>{en.accountTitle}</h2>
-        <Show
-          when={props.viewer}
-          fallback={
-            <p>
-              {props.viewerLoading ? en.accountChecking : en.sessionUnavailable}
-            </p>
-          }
-        >
-          {(viewer) => (
-            <p>
-              {viewer().kind === "member"
-                ? en.accountActive
-                : en.accountUnavailable}
-            </p>
-          )}
-        </Show>
-      </Surface>
     </div>
   );
 }

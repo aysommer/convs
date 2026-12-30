@@ -286,6 +286,7 @@ export default function App(): JSX.Element {
           >
             <Match when={route() === "overview"}>
               <Overview
+                navigate={navigate}
                 status={status()}
                 viewer={viewer()}
                 viewerLoading={viewerLoading()}

@@ -202,13 +202,32 @@ try {
       : {}),
     args: ["--disable-dev-shm-usage"],
   });
-  for (const width of [320, 390, 768, 1024, 1440]) {
+  for (const width of [320, 390, 768, 1024, 1137, 1440]) {
     const { context, page } = await makePage(width);
     await page.goto(origin);
     await page.getByRole("heading", { name: "Overview" }).waitFor();
     await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
     await contained(page);
     await theme(page, "light");
+    const layout = await page.evaluate(() => {
+      const box = selector => document.querySelector(selector).getBoundingClientRect();
+      const summary = box(".overview-summary");
+      const links = box(".shortcuts");
+      return {
+        aligned: Math.abs(box(".page-search").left - summary.left) < 1,
+        stacked: links.top >= box(".status-card").bottom,
+        columns: [box(".navigation").left, summary.left, links.left],
+        rows: [summary.top, box(".home .account-action").top, box(".status-card").top],
+      };
+    });
+    if (width >= 768) assert.ok(layout.aligned);
+    assert.equal(layout.stacked, width < 880);
+    if (width === 1137) {
+      const expected = [28, 199, 766, 72, 255, 319];
+      [...layout.columns, ...layout.rows].forEach((value, i) => {
+        assert.ok(Math.abs(value - expected[i]) <= 1, JSON.stringify(layout));
+      });
+    }
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     assert.equal(await nav.getByRole("link").count(), 2);
     assert.equal(
