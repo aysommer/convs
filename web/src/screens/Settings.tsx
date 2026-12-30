@@ -44,7 +44,7 @@ export default function Settings(){
       <a href="/appearance"><strong>Appearance</strong><span>Light, dark or system theme</span></a>
       <a href="/privacy"><strong>Privacy</strong><span>Profile access and audience controls</span></a>
       <a href="/account#sessions"><strong>Sessions</strong><span>Active sessions and sign-out controls</span></a>
-      <div><strong>Blocked</strong><span>Available when blocking is implemented</span></div>
+      <a href="/friends#blocked"><strong>Blocked</strong><span>Review blocked accounts</span></a>
       <div><strong>Data</strong><span>Available when account export and deletion are implemented</span></div>
     </nav></Surface>
     <Surface><h2>Alerts</h2><p>These preferences are saved to your account. Delivery starts when alerts are available.</p>
