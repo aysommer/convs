@@ -1,4 +1,5 @@
 import { record } from "./auth.ts";
+import { isId } from "./connections.ts";
 import type { ThemePreference } from "./theme.ts";
 
 export const profileFields = [
@@ -21,7 +22,7 @@ export const interactions = [
 ] as const;
 export type Privacy = {
   guest_visible:boolean; directory_visible:boolean;
-  audiences:Record<string,Audience>; interactions:Record<string,Audience>;
+  audiences:Record<string,Audience>; interactions:Record<string,Audience>; list_rules:Record<string,string>;
 };
 export type OwnProfile = {
   id:string; handle:string; display_name:string; revision:number; fields:Fields; privacy:Privacy;
@@ -39,7 +40,10 @@ export function parseOwnProfile(value:unknown):OwnProfile|undefined {
   const audiences:Record<string,Audience>={}, actions:Record<string,Audience>={};
   for(const [key] of visibilityFields){ const a=record(p.audiences)[key];if(isAudience(a))audiences[key]=a; }
   for(const [key] of interactions){ const a=record(p.interactions)[key];if(isAudience(a)&&a!=="public")actions[key]=a; }
-  return {id:x.id,handle:x.handle,display_name:x.display_name,revision:x.revision,fields,privacy:{guest_visible:p.guest_visible,directory_visible:p.directory_visible,audiences,interactions:actions}};
+  const list_rules:Record<string,string>={};
+  for(const [key] of visibilityFields){const rule=record(p.list_rules)["field:"+key];if(isId(rule))list_rules["field:"+key]=rule;}
+  for(const [key] of interactions){const rule=record(p.list_rules)["action:"+key];if(isId(rule))list_rules["action:"+key]=rule;}
+  return {id:x.id,handle:x.handle,display_name:x.display_name,revision:x.revision,fields,privacy:{guest_visible:p.guest_visible,directory_visible:p.directory_visible,audiences,interactions:actions,list_rules}};
 }
 export function parsePublicProfile(value:unknown):PublicProfile|undefined {
   const x=record(value),f=record(x.fields);
