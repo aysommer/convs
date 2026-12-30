@@ -1,0 +1,14 @@
+/target/
+/web/node_modules/
+/web/dist/
+/web/.vite/
+.env
+.env.*
+!.env.example
+*.log
+*.key
+*.pem
+.DS_Store
+
+/scripts/native/node_modules/
+/web/test-results/
