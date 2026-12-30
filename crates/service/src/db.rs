@@ -129,7 +129,7 @@ impl Db {
     pub async fn ready(&self) -> bool {
         matches!(timeout(Duration::from_secs(2), async {
             let mut connection=self.acquire().await?;
-            sqlx::query_as::<_,(i32,i32,bool)>("SELECT f.schema_version, d.version, to_regclass('convs.accounts') IS NOT NULL AND to_regclass('convs.sessions') IS NOT NULL AND to_regclass('convs.auth_mail') IS NOT NULL AND to_regclass('convs.profiles') IS NOT NULL AND to_regclass('convs.profile_handles') IS NOT NULL FROM convs.foundation f CROSS JOIN convs.data_foundation d WHERE f.singleton AND d.singleton")
+            sqlx::query_as::<_,(i32,i32,bool)>("SELECT f.schema_version, d.version, to_regclass('convs.accounts') IS NOT NULL AND to_regclass('convs.sessions') IS NOT NULL AND to_regclass('convs.auth_mail') IS NOT NULL AND to_regclass('convs.profiles') IS NOT NULL AND to_regclass('convs.profile_handles') IS NOT NULL AND to_regclass('convs.friendships') IS NOT NULL AND to_regclass('convs.friend_lists') IS NOT NULL FROM convs.foundation f CROSS JOIN convs.data_foundation d WHERE f.singleton AND d.singleton")
                 .fetch_one(&mut *connection).await
         }).await, Ok(Ok((SCHEMA_VERSION, 2, true))))
     }
@@ -226,8 +226,12 @@ pub async fn migrate() -> Result<()> {
             GRANT DELETE ON convs.factor_enrollments, convs.recovery_codes TO convs_runtime;
             GRANT INSERT (id,payload) ON convs.auth_mail TO convs_runtime;
             GRANT SELECT ON convs.profiles, convs.profile_handles TO convs_runtime;
-            GRANT UPDATE (fields,audiences,interactions,guest_visible,directory_visible,revision,settings,settings_revision) ON convs.profiles TO convs_runtime;
+            GRANT UPDATE (fields,audiences,interactions,guest_visible,directory_visible,revision,settings,settings_revision,list_rules) ON convs.profiles TO convs_runtime;
             GRANT INSERT (handle,account_id) ON convs.profile_handles TO convs_runtime;
+            GRANT SELECT, INSERT, DELETE ON convs.friendships, convs.follows, convs.blocks, convs.mutes, convs.dismissed_people, convs.friend_lists, convs.friend_list_members TO convs_runtime;
+            GRANT UPDATE (accepted) ON convs.friendships TO convs_runtime;
+            GRANT UPDATE (name) ON convs.friend_lists TO convs_runtime;
+            GRANT EXECUTE ON FUNCTION convs.are_friends(uuid,uuid), convs.is_blocked(uuid,uuid), convs.in_friend_list(uuid,uuid,text), convs.can_see_field(uuid,uuid,text) TO convs_runtime;
             GRANT SELECT ON convs.auth_mail TO convs_worker;
             GRANT UPDATE (payload,available_at,lease_id,leased_until,attempts,delivered_at) ON convs.auth_mail TO convs_worker;").execute(&mut *tx).await?;
         tx.commit().await?; Ok(())
