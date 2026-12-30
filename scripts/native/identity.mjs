@@ -4,6 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import { testProfiles } from "./profiles.mjs";
+import { testConnections } from "./connections.mjs";
 
 export async function testMailSink() {
   const messages = [];
@@ -111,6 +112,7 @@ export async function testIdentity({port,mail,connect,restart}) {
   await req("verifications","POST",{token:code},undefined,204);
   const other=(await req("sessions","POST",{identity:winner,password},undefined,204)).cookie;
   await testProfiles({req,a,other,winner,connect,password});
+  await testConnections({req,a,other,winner,connect,password});
   await req("sessions/"+current.scope,"DELETE",undefined,other,404);
   await req("sessions/"+sessions.find(s=>!s.current).id,"DELETE",undefined,a,204);
   await req("viewer","GET",undefined,b,401);
