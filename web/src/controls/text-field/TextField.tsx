@@ -1,13 +1,18 @@
+import type { JSX } from "solid-js";
 import { createUniqueId, Show } from "solid-js";
 
-export function TextField(props: {
+/** Controlled text value with a visible label and optional inline error. */
+export type TextFieldProps = {
   label: string;
   value: string;
   onInput: (value: string) => void;
   error?: string;
   type?: "text" | "email" | "password";
   autocomplete?: string;
-}) {
+};
+
+/** Connects the input to its label and any validation message. */
+export function TextField(props: TextFieldProps): JSX.Element {
   const id = createUniqueId();
   return (
     <div class="field">

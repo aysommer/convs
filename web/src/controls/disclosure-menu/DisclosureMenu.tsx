@@ -1,10 +1,15 @@
+import type { JSX } from "solid-js";
 import { For } from "solid-js";
 import { Button } from "../button";
 
-export function DisclosureMenu(props: {
+/** Actions run after focus returns to the disclosure trigger. */
+export type DisclosureMenuProps = {
   label: string;
   items: readonly { label: string; action: () => void }[];
-}) {
+};
+
+/** Closes the disclosure and returns focus to its trigger before running an action. */
+export function DisclosureMenu(props: DisclosureMenuProps): JSX.Element {
   let details!: HTMLDetailsElement;
   let summary!: HTMLElement;
   const close = () => {

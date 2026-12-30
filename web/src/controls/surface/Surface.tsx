@@ -1,5 +1,10 @@
-import type { ParentComponent } from "solid-js";
+import type { JSX } from "solid-js";
+/** Optional layout classes extend the shared section styles. */
+export type SurfaceProps = { class?: string; children?: JSX.Element };
 
-export const Surface: ParentComponent<{ class?: string }> = (props) => (
-  <section class={`surface ${props.class ?? ""}`}>{props.children}</section>
-);
+/** Groups related content in a section with optional layout classes. */
+export function Surface(props: SurfaceProps): JSX.Element {
+  return (
+    <section class={`surface ${props.class ?? ""}`}>{props.children}</section>
+  );
+}

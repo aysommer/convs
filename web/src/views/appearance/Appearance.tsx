@@ -1,3 +1,4 @@
+import type { JSX } from "solid-js";
 import { createEffect, createSignal, Show } from "solid-js";
 import { ChoiceGroup, Surface } from "@/controls";
 import type { ThemePreference } from "@/services/theme";
@@ -7,13 +8,17 @@ const choices = [
   { value: "dark", label: en.dark, description: en.darkDescription },
   { value: "system", label: en.system, description: en.systemDescription },
 ] as const;
-export default function Appearance(props: {
+/** The pending flag prevents a second save until the first one finishes. */
+export type AppearanceProps = {
   theme: ThemePreference;
   choose: (theme: ThemePreference) => void;
   busy: boolean;
   error: string;
   member: boolean;
-}) {
+};
+
+/** Previews a theme choice while the account preference is being saved. */
+export default function Appearance(props: AppearanceProps): JSX.Element {
   const [selected, setSelected] = createSignal(props.theme);
   createEffect(() => {
     if (!props.busy) setSelected(props.theme);
@@ -22,17 +27,28 @@ export default function Appearance(props: {
     <div class="screen">
       <div class="page-heading">
         <h1>{en.appearanceTitle}</h1>
-        <p>{props.member?"This preference is saved to your account.":en.themeDescription}</p>
+        <p>
+          {props.member
+            ? "This preference is saved to your account."
+            : en.themeDescription}
+        </p>
       </div>
       <Surface>
-        <Show when={props.error}><p class="save-note save-error" role="alert">{props.error}</p></Show>
+        <Show when={props.error}>
+          <p class="save-note save-error" role="alert">
+            {props.error}
+          </p>
+        </Show>
         <fieldset disabled={props.busy} aria-busy={props.busy}>
-        <ChoiceGroup<ThemePreference>
-          legend={en.themeTitle}
-          choices={choices}
-          value={selected()}
-          onChange={(value) => { setSelected(value); props.choose(value); }}
-        />
+          <ChoiceGroup<ThemePreference>
+            legend={en.themeTitle}
+            choices={choices}
+            value={selected()}
+            onChange={(value) => {
+              setSelected(value);
+              props.choose(value);
+            }}
+          />
         </fieldset>
       </Surface>
     </div>

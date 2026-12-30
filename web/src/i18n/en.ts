@@ -1,3 +1,4 @@
+/** English interface copy shared across views. */
 export const en = {
   brand: "convs",
   skip: "Skip to content",

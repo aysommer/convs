@@ -1,11 +1,18 @@
+import type { JSX } from "solid-js";
 import { createUniqueId, For } from "solid-js";
 
-export function SelectField(props: {
+/** Option values identify choices independently of their display labels. */
+export type SelectFieldProps<T extends string = string> = {
   label: string;
-  value: string;
-  options: readonly { value: string; label: string }[];
-  onChange: (value: string) => void;
-}) {
+  value: T;
+  options: readonly { value: T; label: string }[];
+  onChange: (value: T) => void;
+};
+
+/** Associates a visible label with a controlled selection. */
+export function SelectField<T extends string>(
+  props: SelectFieldProps<T>,
+): JSX.Element {
   const id = createUniqueId();
   return (
     <div class="field">
@@ -14,7 +21,12 @@ export function SelectField(props: {
         class="select field-input"
         id={id}
         value={props.value}
-        onChange={(event) => props.onChange(event.currentTarget.value)}
+        onChange={(event) => {
+          const selected = props.options.find(
+            (option) => option.value === event.currentTarget.value,
+          );
+          if (selected) props.onChange(selected.value);
+        }}
       >
         <For each={props.options}>
           {(option) => <option value={option.value}>{option.label}</option>}

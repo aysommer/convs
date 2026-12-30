@@ -1,4 +1,15 @@
-export type Route = "overview" | "appearance" | "account" | "profile" | "privacy" | "settings" | "friends" | "public-profile" | "missing";
+/** Recognized application screens and the fallback route. */
+export type Route =
+  | "overview"
+  | "appearance"
+  | "account"
+  | "profile"
+  | "privacy"
+  | "settings"
+  | "friends"
+  | "public-profile"
+  | "missing";
+/** Matches supported paths without accepting extra path segments. */
 export function routeFor(pathname: string): Route {
   if (pathname === "/") return "overview";
   if (pathname === "/appearance" || pathname === "/appearance/")
@@ -8,6 +19,7 @@ export function routeFor(pathname: string): Route {
   if (pathname === "/profile" || pathname === "/profile/") return "profile";
   if (pathname === "/privacy" || pathname === "/privacy/") return "privacy";
   if (pathname === "/settings" || pathname === "/settings/") return "settings";
-  if (/^\/profiles\/[a-z0-9_]{3,32}\/?$/.test(pathname)) return "public-profile";
+  if (/^\/profiles\/[a-z0-9_]{3,32}\/?$/.test(pathname))
+    return "public-profile";
   return "missing";
 }

@@ -2,13 +2,17 @@ import { createEffect, createUniqueId } from "solid-js";
 import type { JSX } from "solid-js";
 import { Button } from "../button";
 
-export function Dialog(props: {
+/** The owner controls visibility and handles user-initiated dismissal. */
+export type DialogProps = {
   open: boolean;
   title: string;
   close: () => void;
   closeLabel: string;
   children: JSX.Element;
-}) {
+};
+
+/** Keeps a native modal in sync with its owner and restores focus after dismissal. */
+export function Dialog(props: DialogProps): JSX.Element {
   const id = createUniqueId();
   let dialog!: HTMLDialogElement;
   let opener: HTMLElement | undefined;
@@ -27,9 +31,12 @@ export function Dialog(props: {
       class="modal"
       aria-labelledby={id}
       onClose={() => {
-        props.close();
-        opener?.focus();
+        // A queued close event can arrive after the dialog has reopened.
+        if (dialog.open) return;
+        const previous = opener;
         opener = undefined;
+        if (props.open) props.close();
+        if (previous?.isConnected && !dialog.open) previous.focus();
       }}
     >
       <div class="modal-box surface">

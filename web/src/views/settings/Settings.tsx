@@ -1,64 +1,230 @@
+import type { JSX } from "solid-js";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { Surface, Button } from "@/controls";
 import { identityRequest, issue } from "@/services/auth";
 import { parseSettings } from "@/services/profile";
 import type { Settings as SettingsData } from "@/services/profile";
 
-export default function Settings(){
-  const [data,setData]=createSignal<SettingsData>();
-  const [latest,setLatest]=createSignal<SettingsData>();
-  const [busy,setBusy]=createSignal(false);
-  const [note,setNote]=createSignal("");
-  const [failed,setFailed]=createSignal(false);
-  let request:AbortController|undefined;
-  onCleanup(()=>request?.abort());
-  function notify(message:string,error=false){setNote(message);setFailed(error);}
-  async function load(){
-    request?.abort();const c=new AbortController();request=c;setBusy(true);notify("");
-    const r=await identityRequest("me/settings","GET",undefined,c.signal);
-    if(c.signal.aborted)return;
-    const parsed=r.ok?parseSettings(r.data):undefined;
-    setData(parsed);setLatest(undefined);setBusy(false);
-    if(!parsed)notify("Could not load preferences.",true);
+/** Saves alert preferences and preserves a conflicting draft until the user reloads. */
+export default function Settings(): JSX.Element {
+  const [data, setData] = createSignal<SettingsData>();
+  const [latest, setLatest] = createSignal<SettingsData>();
+  const [busy, setBusy] = createSignal(false);
+  const [note, setNote] = createSignal("");
+  const [failed, setFailed] = createSignal(false);
+  let request: AbortController | undefined;
+  onCleanup(() => request?.abort());
+  /** Updates the message and its announcement severity together. */
+  function notify(message: string, error = false): void {
+    setNote(message);
+    setFailed(error);
   }
-  onMount(()=>void load());
-  async function save(){
-    const d=data();if(!d||busy()||latest())return;
-    request?.abort();const c=new AbortController();request=c;setBusy(true);notify("");
-    const r=await identityRequest("me/settings","PATCH",d,c.signal);
-    if(c.signal.aborted)return;
-    const parsed=r.ok?parseSettings(r.data):undefined;
-    if(parsed){setData(parsed);notify("Preferences saved.");}
-    else if(r.status===409){
-      const current=await identityRequest("me/settings","GET",undefined,c.signal);
-      if(c.signal.aborted)return;
-      const next=current.ok?parseSettings(current.data):undefined;
-      setLatest(next);notify(next?"A newer version was saved. Review the current preferences.":"Preferences changed. Reload before saving.",true);
-    }else notify(issue(r.status),true);
+  /** Refreshes the current view and ignores replies after cancellation. */
+  async function load(): Promise<void> {
+    request?.abort();
+    const c = new AbortController();
+    request = c;
+    setBusy(true);
+    notify("");
+    const r = await identityRequest("me/settings", "GET", undefined, c.signal);
+    if (c.signal.aborted) return;
+    const parsed = r.ok ? parseSettings(r.data) : undefined;
+    setData(parsed);
+    setLatest(undefined);
+    setBusy(false);
+    if (!parsed) notify("Could not load preferences.", true);
+  }
+  onMount(() => void load());
+  /** Submits the current draft and handles a stale or rejected change. */
+  async function save(): Promise<void> {
+    const d = data();
+    if (!d || busy() || latest()) return;
+    request?.abort();
+    const c = new AbortController();
+    request = c;
+    setBusy(true);
+    notify("");
+    const r = await identityRequest("me/settings", "PATCH", d, c.signal);
+    if (c.signal.aborted) return;
+    const parsed = r.ok ? parseSettings(r.data) : undefined;
+    if (parsed) {
+      setData(parsed);
+      notify("Preferences saved.");
+    } else if (r.status === 409) {
+      const current = await identityRequest(
+        "me/settings",
+        "GET",
+        undefined,
+        c.signal,
+      );
+      if (c.signal.aborted) return;
+      const next = current.ok ? parseSettings(current.data) : undefined;
+      setLatest(next);
+      notify(
+        next
+          ? "A newer version was saved. Review the current preferences."
+          : "Preferences changed. Reload before saving.",
+        true,
+      );
+    } else notify(issue(r.status), true);
     setBusy(false);
   }
-  return <div class="screen">
-    <div class="page-heading"><h1>Settings</h1><p>Manage your account, appearance and privacy.</p></div>
-    <Surface><h2>Account and privacy</h2><nav aria-label="Settings categories" class="settings-links">
-      <a href="/account"><strong>Account</strong><span>Address, password and two-factor authentication</span></a>
-      <a href="/appearance"><strong>Appearance</strong><span>Light, dark or system theme</span></a>
-      <a href="/privacy"><strong>Privacy</strong><span>Profile access and audience controls</span></a>
-      <a href="/account#sessions"><strong>Sessions</strong><span>Active sessions and sign-out controls</span></a>
-      <a href="/friends#blocked"><strong>Blocked</strong><span>Review blocked accounts</span></a>
-      <div><strong>Data</strong><span>Available when account export and deletion are implemented</span></div>
-    </nav></Surface>
-    <Surface><h2>Alerts</h2><p>These preferences are saved to your account. Delivery starts when alerts are available.</p>
-      <Show when={note()}><p class="save-note" classList={{"save-error":failed()}} role={failed()?"alert":"status"}>{note()}</p></Show>
-      <Show when={data()} fallback={<Button busy={busy()} onClick={()=>void load()}>Load preferences</Button>}>{d=>
-        <form onSubmit={e=>{e.preventDefault();void save();}}>
-          <fieldset disabled={busy()} class="profile-form">
-            <label class="check-row"><input class="checkbox" type="checkbox" checked={d().preferences.message_alerts} onChange={e=>{const v=e.currentTarget.checked;setData(x=>x&&{...x,preferences:{...x.preferences,message_alerts:v}});notify("");}}/>Message alerts</label>
-            <label class="check-row"><input class="checkbox" type="checkbox" checked={d().preferences.social_alerts} onChange={e=>{const v=e.currentTarget.checked;setData(x=>x&&{...x,preferences:{...x.preferences,social_alerts:v}});notify("");}}/>Social alerts</label>
-            <Show when={latest()}>{l=><div class="comparison"><h3>Current preferences</h3><dl class="profile-details"><div><dt>Theme</dt><dd>{l().preferences.theme}</dd></div><div><dt>Message alerts</dt><dd>{l().preferences.message_alerts?"On":"Off"}</dd></div><div><dt>Social alerts</dt><dd>{l().preferences.social_alerts?"On":"Off"}</dd></div></dl><Button onClick={()=>{setData(l());setLatest(undefined);notify("");}}>Discard draft and load current version</Button></div>}</Show>
-            <Button type="submit" variant="primary" busy={busy()} disabled={!!latest()}>Save preferences</Button>
-          </fieldset>
-        </form>
-      }</Show>
-    </Surface>
-  </div>;
+  return (
+    <div class="screen">
+      <div class="page-heading">
+        <h1>Settings</h1>
+        <p>Manage your account, appearance and privacy.</p>
+      </div>
+      <Surface>
+        <h2>Account and privacy</h2>
+        <nav aria-label="Settings categories" class="settings-links">
+          <a href="/account">
+            <strong>Account</strong>
+            <span>Address, password and two-factor authentication</span>
+          </a>
+          <a href="/appearance">
+            <strong>Appearance</strong>
+            <span>Light, dark or system theme</span>
+          </a>
+          <a href="/privacy">
+            <strong>Privacy</strong>
+            <span>Profile access and audience controls</span>
+          </a>
+          <a href="/account#sessions">
+            <strong>Sessions</strong>
+            <span>Active sessions and sign-out controls</span>
+          </a>
+          <a href="/friends#blocked">
+            <strong>Blocked</strong>
+            <span>Review blocked accounts</span>
+          </a>
+          <div>
+            <strong>Data</strong>
+            <span>
+              Available when account export and deletion are implemented
+            </span>
+          </div>
+        </nav>
+      </Surface>
+      <Surface>
+        <h2>Alerts</h2>
+        <p>
+          These preferences are saved to your account. Delivery starts when
+          alerts are available.
+        </p>
+        <Show when={note()}>
+          <p
+            class="save-note"
+            classList={{ "save-error": failed() }}
+            role={failed() ? "alert" : "status"}
+          >
+            {note()}
+          </p>
+        </Show>
+        <Show
+          when={data()}
+          fallback={
+            <Button busy={busy()} onClick={() => void load()}>
+              Load preferences
+            </Button>
+          }
+        >
+          {(d) => (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                void save();
+              }}
+            >
+              <fieldset disabled={busy()} class="profile-form">
+                <label class="check-row">
+                  <input
+                    class="checkbox"
+                    type="checkbox"
+                    checked={d().preferences.message_alerts}
+                    onChange={(e) => {
+                      const v = e.currentTarget.checked;
+                      setData(
+                        (x) =>
+                          x && {
+                            ...x,
+                            preferences: {
+                              ...x.preferences,
+                              message_alerts: v,
+                            },
+                          },
+                      );
+                      notify("");
+                    }}
+                  />
+                  Message alerts
+                </label>
+                <label class="check-row">
+                  <input
+                    class="checkbox"
+                    type="checkbox"
+                    checked={d().preferences.social_alerts}
+                    onChange={(e) => {
+                      const v = e.currentTarget.checked;
+                      setData(
+                        (x) =>
+                          x && {
+                            ...x,
+                            preferences: { ...x.preferences, social_alerts: v },
+                          },
+                      );
+                      notify("");
+                    }}
+                  />
+                  Social alerts
+                </label>
+                <Show when={latest()}>
+                  {(l) => (
+                    <div class="comparison">
+                      <h3>Current preferences</h3>
+                      <dl class="profile-details">
+                        <div>
+                          <dt>Theme</dt>
+                          <dd>{l().preferences.theme}</dd>
+                        </div>
+                        <div>
+                          <dt>Message alerts</dt>
+                          <dd>
+                            {l().preferences.message_alerts ? "On" : "Off"}
+                          </dd>
+                        </div>
+                        <div>
+                          <dt>Social alerts</dt>
+                          <dd>
+                            {l().preferences.social_alerts ? "On" : "Off"}
+                          </dd>
+                        </div>
+                      </dl>
+                      <Button
+                        onClick={() => {
+                          setData(l());
+                          setLatest(undefined);
+                          notify("");
+                        }}
+                      >
+                        Discard draft and load current version
+                      </Button>
+                    </div>
+                  )}
+                </Show>
+                <Button
+                  type="submit"
+                  variant="primary"
+                  busy={busy()}
+                  disabled={!!latest()}
+                >
+                  Save preferences
+                </Button>
+              </fieldset>
+            </form>
+          )}
+        </Show>
+      </Surface>
+    </div>
+  );
 }

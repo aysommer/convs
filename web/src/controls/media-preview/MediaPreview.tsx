@@ -1,19 +1,19 @@
+import type { JSX } from "solid-js";
+import { validPreview } from "./validate";
 import { Show } from "solid-js";
 
-export function MediaPreview(props: {
+/** Dimensions are intrinsic pixel sizes. The source must be a local preview path. */
+export type MediaPreviewProps = {
   src: string;
   alt: string;
   width: number;
   height: number;
-}) {
-  const safe = () =>
-    /^\/api\/v1\/media\/[0-9a-f-]{36}\/preview$/.test(props.src) &&
-    Number.isInteger(props.width) &&
-    Number.isInteger(props.height) &&
-    props.width > 0 &&
-    props.height > 0 &&
-    props.width <= 8192 &&
-    props.height <= 8192;
+};
+
+/** Loads only validated local image previews within the supported size limits. */
+export function MediaPreview(props: MediaPreviewProps): JSX.Element {
+  const safe = (): boolean =>
+    validPreview(props.src, props.width, props.height);
   return (
     <Show when={safe()}>
       <img

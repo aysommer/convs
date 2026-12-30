@@ -1,20 +1,24 @@
+import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import { Button } from "../button";
 
-export function Feedback(props: {
+/** The retry label defaults to Retry when a handler is supplied. */
+export type FeedbackProps = {
   kind: "loading" | "empty" | "error" | "denied" | "ready";
   title: string;
   description: string;
   retry?: () => void;
   retryLabel?: string;
-}) {
+};
+
+/** Announces changes in status and offers a labelled retry action when supplied. */
+export function Feedback(props: FeedbackProps): JSX.Element {
   return (
     <div
       class="feedback"
       role={
         props.kind === "error" || props.kind === "denied" ? "alert" : "status"
       }
-      aria-live="polite"
     >
       <div class="feedback-heading">
         <span
@@ -29,7 +33,9 @@ export function Feedback(props: {
       </div>
       <p>{props.description}</p>
       <Show when={props.retry}>
-        <Button onClick={() => props.retry?.()}>{props.retryLabel}</Button>
+        <Button onClick={() => props.retry?.()}>
+          {props.retryLabel?.trim() || "Retry"}
+        </Button>
       </Show>
     </div>
   );

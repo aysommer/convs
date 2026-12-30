@@ -1,14 +1,19 @@
+import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { HealthState } from "@/services/health";
 import type { Viewer } from "@/services/account";
 import { Button, Feedback, Surface } from "@/controls";
 import { en } from "@/i18n";
-export default function Overview(props: {
+/** Service readiness and viewer resolution can complete independently. */
+export type OverviewProps = {
   status: HealthState;
   viewer: Viewer | undefined;
   viewerLoading: boolean;
   retry: () => void;
-}) {
+};
+
+/** Shows service readiness separately from the account check. */
+export default function Overview(props: OverviewProps): JSX.Element {
   return (
     <div class="screen">
       <div class="page-heading">

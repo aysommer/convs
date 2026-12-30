@@ -42,6 +42,7 @@ const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
   ".css": "text/css",
+  ".woff2": "font/woff2",
 };
 const server = createServer(async (req, res) => {
   const url = new URL(req.url, "http://127.0.0.1");
@@ -329,7 +330,8 @@ try {
   await page.locator('input[value="dark"]').check();
   await theme(page, "dark");
   failSettingsSave=true;
-  await page.locator('input[value="light"]').check();
+  // A fast rejection may restore the old choice before the click resolves.
+  await page.locator('input[value="light"]').click();
   await page.getByRole("alert").waitFor();
   await theme(page, "dark");
   assert.equal(await page.locator('input[value="dark"]').isChecked(),true);

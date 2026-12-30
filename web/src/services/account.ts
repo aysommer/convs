@@ -1,8 +1,10 @@
+/** Validated session identity. Anonymous visitors have no account scope. */
 export type Viewer =
   | { kind: "anonymous" }
   | { kind: "member"; account: string; scope: string; policy_revision: number };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const nil = "00000000-0000-0000-0000-000000000000";
+/** Checks identifiers and the policy revision before creating an account scope. */
 export function readViewer(value: unknown): Viewer | undefined {
   if (typeof value !== "object" || !value || !("kind" in value)) return;
   if (value.kind === "anonymous") return { kind: "anonymous" };
@@ -32,11 +34,13 @@ export function readViewer(value: unknown): Viewer | undefined {
     policy_revision: value.policy_revision,
   };
 }
+/** Separates cached data by account, session and policy revision. */
 export function scopeKey(viewer: Viewer | undefined): string | undefined {
   return viewer?.kind === "member"
     ? `${viewer.account}:${viewer.scope}:${viewer.policy_revision}`
     : undefined;
 }
+/** Retries once after a stale session cookie has been cleared. */
 export async function fetchViewer(
   signal: AbortSignal,
   request: typeof fetch = fetch,
@@ -50,19 +54,22 @@ export async function fetchViewer(
       signal,
     };
     let response = await request("/api/v1/viewer", options);
-    if (response.status === 401 && !signal.aborted) response = await request("/api/v1/viewer", options);
+    if (response.status === 401 && !signal.aborted)
+      response = await request("/api/v1/viewer", options);
     return response.ok ? readViewer(await response.json()) : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** Cancels outstanding tasks and clears private data when the session changes. */
 export class AccountScope {
   #key: string | undefined;
   #generation = 0;
   #pending = new Set<AbortController>();
   #data = new Map<string, unknown>();
 
+  /** Invalidate pending commits before abort listeners run. */
   invalidate(): void {
     this.#generation++;
     for (const controller of this.#pending) controller.abort();
@@ -70,11 +77,13 @@ export class AccountScope {
     this.#data.clear();
     this.#key = undefined;
   }
+  /** Preserve pending tasks only when the entire scope key matches. */
   switchTo(key: string | undefined): void {
     if (key === this.#key) return;
     this.invalidate();
     this.#key = key;
   }
+  /** Start a scoped operation. Call finish when the request settles. */
   begin():
     | {
         signal: AbortSignal;
@@ -103,6 +112,7 @@ export class AccountScope {
       },
     };
   }
+  /** Return cached data only while the account scope is active. */
   get(key: string): unknown {
     return this.#key ? this.#data.get(key) : undefined;
   }

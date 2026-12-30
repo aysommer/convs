@@ -1,11 +1,18 @@
+import type { JSX } from "solid-js";
 import { createUniqueId, For } from "solid-js";
 
-export function ChoiceGroup<T extends string>(props: {
+/** The selected value and the callback use the same choice type. */
+export type ChoiceGroupProps<T extends string> = {
   legend: string;
   value: T;
   choices: readonly { value: T; label: string; description: string }[];
   onChange: (value: T) => void;
-}) {
+};
+
+/** Groups radio choices under a unique name and reports the selected value. */
+export function ChoiceGroup<T extends string>(
+  props: ChoiceGroupProps<T>,
+): JSX.Element {
   const name = createUniqueId();
   return (
     <fieldset class="choice-group">

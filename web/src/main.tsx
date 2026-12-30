@@ -1,3 +1,4 @@
+/** Mount the client only after locating the application root. */
 import { render } from "solid-js/web";
 import { App } from "@/app";
 import "@/app/styles.css";
