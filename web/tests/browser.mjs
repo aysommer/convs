@@ -22,6 +22,17 @@ const accountB = {
 let viewer = anonymous;
 let unavailable = false;
 let healthStatus = 200;
+let failProfileSave=false;
+let failSettingsSave=false;
+const settings=new Map([accountA,accountB].map(x=>[x.account,{revision:1,preferences:{theme:"light",message_alerts:true,social_alerts:true}}]));
+let sample={id:accountA.account,handle:"fixture",display_name:"Profile Fixture",revision:1,fields:{status:"Testing profiles",biography:"Private biography",city:"Example City",birthday:"",education:"",work:"",interests:"",contacts:"Private contact"},privacy:{guest_visible:false,directory_visible:false,audiences:{display_name:"members",status:"members"},interactions:{}}};
+function project(p,role){
+  if(role==="guest"&&!p.privacy.guest_visible)return null;
+  const visible=(k)=>p.privacy.audiences[k]==="public"||role!=="guest"&&p.privacy.audiences[k]==="members"||role==="friend"&&p.privacy.audiences[k]==="friends";
+  return {id:p.id,handle:p.handle,fields:Object.fromEntries(Object.entries({display_name:p.display_name,...p.fields}).filter(([k,v])=>v&&visible(k)))};
+}
+async function jsonBody(req){let input="";for await(const chunk of req)input+=chunk;return JSON.parse(input);}
+function send(res,status,value){res.writeHead(status,{"Content-Type":"application/json"});res.end(JSON.stringify(value));}
 const types = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript",
@@ -67,6 +78,32 @@ const server = createServer(async (req, res) => {
         : '{"code":"temporarily_unavailable"}',
     );
     return;
+  }
+  if(url.pathname==="/api/v1/me/settings"){
+    if(viewer.kind!=="member")return send(res,401,{code:"authentication_required"});
+    const current=settings.get(viewer.account);
+    if(req.method==="GET")return send(res,200,current);
+    const input=await jsonBody(req);
+    if(failSettingsSave)return send(res,503,{code:"temporarily_unavailable"});
+    if(input.revision!==current.revision)return send(res,409,{code:"conflict"});
+    const next={revision:current.revision+1,preferences:input.preferences};
+    settings.set(viewer.account,next);return send(res,200,next);
+  }
+  if(url.pathname==="/api/v1/me/profile"||url.pathname==="/api/v1/me/privacy"){
+    if(viewer.kind!=="member"||viewer.account!==accountA.account)return send(res,401,{code:"authentication_required"});
+    if(req.method==="GET")return send(res,200,sample);
+    const input=await jsonBody(req);
+    if(failProfileSave)return send(res,503,{code:"temporarily_unavailable"});
+    if(input.revision!==sample.revision)return send(res,409,{code:"conflict"});
+    sample={...sample,...input,revision:sample.revision+1};return send(res,200,sample);
+  }
+  if(url.pathname==="/api/v1/me/privacy/preview"){
+    const input=await jsonBody(req);
+    return send(res,200,{current:project(sample,input.role),profile:project({...sample,privacy:input.privacy},input.role)});
+  }
+  if(url.pathname==="/api/v1/profiles/fixture"){
+    const p=project(sample,viewer.kind==="member"?"member":"guest");
+    return send(res,p?200:404,p??{code:"not_found"});
   }
   const path = resolve(dist, `.${url.pathname}`);
   if (!path.startsWith(dist + sep) && path !== dist) {
@@ -259,6 +296,13 @@ try {
   await page.getByText("Signed in", { exact: true }).waitFor();
   await page.locator('input[value="dark"]').check();
   await theme(page, "dark");
+  failSettingsSave=true;
+  await page.locator('input[value="light"]').check();
+  await page.getByRole("alert").waitFor();
+  await theme(page, "dark");
+  assert.equal(await page.locator('input[value="dark"]').isChecked(),true);
+  assert.equal(await page.locator('input[value="light"]').isChecked(),false);
+  failSettingsSave=false;
   await page.getByRole("link", { name: "Overview" }).click();
   await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
   viewer = accountB;
@@ -315,6 +359,59 @@ try {
   await contained(authPage.page);
   await authPage.context.close();
   console.log("PASS: registration form, confirmation transition and narrow account screen");
+  viewer=accountA;
+  const editor=await makePage(390);
+  await editor.page.goto(origin+"/profile");
+  await editor.page.getByLabel("Display name").fill("Updated Fixture");
+  failProfileSave=true;
+  await editor.page.getByRole("button",{name:"Save changes"}).click();
+  await editor.page.getByRole("alert").waitFor();
+  assert.equal(await editor.page.getByText("Changes saved.",{exact:true}).count(),0);
+  failProfileSave=false;
+  await editor.page.getByRole("button",{name:"Save changes"}).click();
+  await editor.page.getByText("Changes saved.",{exact:true}).waitFor();
+  assert.equal(sample.display_name,"Updated Fixture");
+  sample={...sample,display_name:"Concurrent name",revision:sample.revision+1};
+  await editor.page.getByLabel("Display name").fill("Unsaved draft");
+  await editor.page.getByRole("button",{name:"Save changes"}).click();
+  await editor.page.getByRole("heading",{name:"A newer version was saved"}).waitFor();
+  await editor.page.getByText("Concurrent name",{exact:true}).waitFor();
+  await editor.page.getByRole("button",{name:"Discard draft and load current version"}).click();
+  assert.equal(await editor.page.getByLabel("Display name").inputValue(),"Concurrent name");
+  await contained(editor.page);
+  await editor.page.getByRole("link",{name:"Privacy",exact:true}).click();
+  await editor.page.getByLabel("Allow guests to open my profile").check();
+  await editor.page.getByLabel("Name",{exact:true}).selectOption("public");
+  await editor.page.getByLabel("City",{exact:true}).selectOption("public");
+  await editor.page.getByRole("button",{name:"Compare visibility"}).click();
+  await editor.page.getByRole("heading",{name:"With your changes"}).waitFor();
+  assert.equal(sample.privacy.guest_visible,false);
+  await editor.page.getByRole("button",{name:"Save changes"}).click();
+  await editor.page.getByText("Changes saved.",{exact:true}).waitFor();
+  await contained(editor.page);
+  if(process.env.CONVS_BROWSER_SCREENSHOTS)await editor.page.screenshot({path:process.env.CONVS_BROWSER_SCREENSHOTS+"/privacy-dark.png",fullPage:true});
+  await editor.context.close();
+  viewer=anonymous;
+  const publicPage=await makePage(1024);
+  await publicPage.page.goto(origin+"/profiles/fixture");
+  await publicPage.page.getByRole("heading",{name:"Concurrent name"}).waitFor();
+  assert.equal(await publicPage.page.getByText("Private contact",{exact:true}).count(),0);
+  assert.equal(await publicPage.page.getByText("Contacts",{exact:true}).count(),0);
+  assert.equal(await publicPage.page.getByText("Private biography",{exact:true}).count(),0);
+  await publicPage.page.getByText("Example City",{exact:true}).waitFor();
+  await contained(publicPage.page);
+  if(process.env.CONVS_BROWSER_SCREENSHOTS)await publicPage.page.screenshot({path:process.env.CONVS_BROWSER_SCREENSHOTS+"/profile-light.png",fullPage:true});
+  await publicPage.context.close();
+  viewer=accountA;
+  const prefs=await makePage(390);
+  await prefs.page.goto(origin+"/settings");
+  await prefs.page.getByLabel("Message alerts").uncheck();
+  await prefs.page.getByRole("button",{name:"Save preferences"}).click();
+  await prefs.page.getByText("Preferences saved.",{exact:true}).waitFor();
+  assert.equal(settings.get(accountA.account).preferences.message_alerts,false);
+  await contained(prefs.page);
+  await prefs.context.close();
+  console.log("PASS: profile edit failure and save, stale draft comparison, unsaved privacy preview, omitted hidden fields and persisted alerts");
   assert.deepEqual(failures, []);
 } finally {
   await browser?.close();
