@@ -1,6 +1,6 @@
 # convs
 
-Local development foundation. The overview checks service readiness, and appearance settings support light, dark and system themes. Account creation, sign-in, recovery and session controls are available. Social features are not yet enabled.
+Local development foundation. The overview checks service readiness, and appearance settings support light, dark and system themes. Account creation, sign-in, recovery and session controls are available. Profile editing, privacy controls and account preferences are available. Other social features are not yet enabled.
 
 ## Start
 
@@ -59,3 +59,5 @@ Set `CONVS_PG_BIN_DIR` if `initdb` and `pg_ctl` are not on `PATH`. To rehearse a
 - [Client controls](docs/controls.md)
 
 Account registration and security settings are described in [Accounts and sessions](docs/identity.md).
+
+See [Profiles and preferences](docs/profiles.md) for profile visibility, handles and preferences.
