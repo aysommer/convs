@@ -1,9 +1,10 @@
-export type Route = "overview" | "appearance" | "account" | "profile" | "privacy" | "settings" | "public-profile" | "missing";
+export type Route = "overview" | "appearance" | "account" | "profile" | "privacy" | "settings" | "friends" | "public-profile" | "missing";
 export function routeFor(pathname: string): Route {
   if (pathname === "/") return "overview";
   if (pathname === "/appearance" || pathname === "/appearance/")
     return "appearance";
   if (pathname === "/account" || pathname === "/account/") return "account";
+  if (pathname === "/friends" || pathname === "/friends/") return "friends";
   if (pathname === "/profile" || pathname === "/profile/") return "profile";
   if (pathname === "/privacy" || pathname === "/privacy/") return "privacy";
   if (pathname === "/settings" || pathname === "/settings/") return "settings";
