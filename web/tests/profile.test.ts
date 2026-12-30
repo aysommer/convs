@@ -22,3 +22,9 @@ test("settings require a valid revision and explicit typed preferences",()=>{
   assert.equal(parseSettings({revision:2,preferences:{...preferences,theme:"bogus"}}),undefined);
   assert.equal(parseSettings({revision:2,preferences:{...preferences,social_alerts:"true"}}),undefined);
 });
+test("list rules keep only recognized keys and valid list IDs",()=>{
+  const id="11111111-1111-4111-8111-111111111111";
+  const fields=Object.fromEntries(profileFields.map(([key])=>[key,""]));
+  const parsed=parseOwnProfile({id:"a",handle:"example",display_name:"Example",revision:1,fields,privacy:{guest_visible:false,directory_visible:false,audiences:{biography:"private"},interactions:{message:"private"},list_rules:{"field:biography":id,"action:message":id,"field:unknown":id,"field:status":"bad"}}});
+  assert.deepEqual(parsed?.privacy.list_rules,{"field:biography":id,"action:message":id});
+});
