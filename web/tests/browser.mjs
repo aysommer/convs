@@ -24,6 +24,11 @@ let unavailable = false;
 let healthStatus = 200;
 let failProfileSave=false;
 let failSettingsSave=false;
+const socialPerson={id:accountB.account,handle:"other_fixture",display_name:"Other Fixture"};
+const listId="55555555-5555-4555-8555-555555555555";
+let listItems=[], listMembers=[], relationship={relationship:"incoming",following:false,muted:false,blocked:false};
+let failConnectionSave=false;
+
 const settings=new Map([accountA,accountB].map(x=>[x.account,{revision:1,preferences:{theme:"light",message_alerts:true,social_alerts:true}}]));
 let sample={id:accountA.account,handle:"fixture",display_name:"Profile Fixture",revision:1,fields:{status:"Testing profiles",biography:"Private biography",city:"Example City",birthday:"",education:"",work:"",interests:"",contacts:"Private contact"},privacy:{guest_visible:false,directory_visible:false,audiences:{display_name:"members",status:"members"},interactions:{}}};
 function project(p,role){
@@ -78,6 +83,33 @@ const server = createServer(async (req, res) => {
         : '{"code":"temporarily_unavailable"}',
     );
     return;
+  }
+  if(url.pathname==="/api/v1/me/connections"){
+    if(viewer.kind!=="member")return send(res,401,{code:"authentication_required"});
+    const kind=url.searchParams.get("kind"),q=url.searchParams.get("q")??"";
+    const personMatches=(socialPerson.display_name+" "+socialPerson.handle).toLowerCase().includes(q.toLowerCase());
+    const visible=kind==="incoming"&&relationship.relationship==="incoming"||kind==="friends"&&relationship.relationship==="friends"||kind==="blocked"&&relationship.blocked;
+    return send(res,200,{items:visible&&personMatches?[relationship.blocked?{...socialPerson,display_name:null}:socialPerson]:[],next_offset:null});
+  }
+  if(url.pathname==="/api/v1/me/connections/"+socialPerson.id){
+    if(req.method==="GET")return send(res,200,relationship);
+    const input=await jsonBody(req);
+    if(failConnectionSave)return send(res,503,{code:"temporarily_unavailable"});
+    if(input.action==="accept")relationship={...relationship,relationship:"friends"};
+    if(input.action==="remove")relationship={...relationship,relationship:"none"};
+    if(input.action==="unblock")relationship={relationship:"none",following:false,muted:false,blocked:false};
+    return send(res,200,relationship);
+  }
+  if(url.pathname==="/api/v1/me/friend-lists"){
+    if(req.method==="POST"){const input=await jsonBody(req);listItems=[{id:listId,name:input.name}];}
+    return send(res,200,{items:listItems});
+  }
+  if(url.pathname==="/api/v1/me/friend-lists/"+listId+"/members")return send(res,200,{items:listMembers,next_offset:null});
+  if(url.pathname==="/api/v1/me/friend-lists/"+listId){
+    const input=await jsonBody(req);
+    if(input.action==="add")listMembers=[socialPerson];
+    if(input.action==="delete"){listItems=[];listMembers=[];}
+    return send(res,200,{items:listItems});
   }
   if(url.pathname==="/api/v1/me/settings"){
     if(viewer.kind!=="member")return send(res,401,{code:"authentication_required"});
@@ -412,6 +444,43 @@ try {
   await contained(prefs.page);
   await prefs.context.close();
   console.log("PASS: profile edit failure and save, stale draft comparison, unsaved privacy preview, omitted hidden fields and persisted alerts");
+  const social=await makePage(390);
+  await social.page.goto(origin+"/friends");
+  await social.page.getByRole("button",{name:"Incoming requests",exact:true}).click();
+  await social.page.getByText("Other Fixture",{exact:true}).waitFor();
+  failConnectionSave=true;
+  await social.page.getByRole("button",{name:"Accept",exact:true}).click();
+  await social.page.getByRole("alert").waitFor();
+  assert.equal(relationship.relationship,"incoming");
+  failConnectionSave=false;
+  await social.page.getByRole("button",{name:"Accept",exact:true}).click();
+  await social.page.getByText("Connection updated.",{exact:true}).waitFor();
+  await social.page.getByRole("button",{name:"Friends",exact:true}).click();
+  await social.page.getByText("Other Fixture",{exact:true}).waitFor();
+  await contained(social.page);
+  await social.page.getByRole("button",{name:"Friend lists",exact:true}).click();
+  await social.page.getByLabel("New list name").fill("Close friends");
+  await social.page.getByRole("button",{name:"Create list"}).click();
+  await social.page.getByLabel("Friend",{exact:true}).selectOption(socialPerson.id);
+  await social.page.getByRole("button",{name:"Add friend",exact:true}).click();
+  await social.page.getByRole("button",{name:"Remove from list"}).waitFor();
+  await contained(social.page);
+  if(process.env.CONVS_BROWSER_SCREENSHOTS)await social.page.screenshot({path:process.env.CONVS_BROWSER_SCREENSHOTS+"/friend-lists.png",fullPage:true});
+  await social.page.goto(origin+"/privacy");
+  await social.page.getByLabel("About",{exact:true}).selectOption("list:"+listId);
+  await social.page.getByRole("button",{name:"Save changes"}).click();
+  await social.page.getByText("Changes saved.",{exact:true}).waitFor();
+  assert.equal(sample.privacy.list_rules["field:biography"],listId);
+  assert.equal(sample.privacy.audiences.biography,"private");
+  await social.page.goto(origin+"/friends");
+  await social.page.getByRole("button",{name:"Friend lists",exact:true}).click();
+  await social.page.getByRole("button",{name:"Delete list",exact:true}).click();
+  await social.page.getByRole("heading",{name:"Delete this list?"}).waitFor();
+  await social.page.getByRole("button",{name:"Confirm deletion"}).click();
+  await social.page.getByText("No lists created yet.",{exact:true}).waitFor();
+  await contained(social.page);
+  await social.context.close();
+  console.log("PASS: connection error and acceptance, friend list creation and membership, privacy list selection, confirmed list deletion");
   assert.deepEqual(failures, []);
 } finally {
   await browser?.close();
