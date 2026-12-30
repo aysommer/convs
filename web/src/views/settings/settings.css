@@ -1,0 +1,31 @@
+.settings-links {
+  display: grid;
+  margin-top: 8px;
+}
+.settings-links > * {
+  display: grid;
+  gap: 3px;
+  padding: 14px 0;
+  border-bottom: 1px solid var(--line);
+  text-decoration: none;
+  overflow-wrap: anywhere;
+}
+.settings-links > a:hover strong {
+  text-decoration: underline;
+}
+.settings-links span {
+  font-size: 0.875rem;
+  color: var(--ink-muted);
+}
+.settings-links > div {
+  opacity: 0.72;
+}
+.settings-links a:hover {
+  background: var(--hover);
+}
+.settings-links > a {
+  padding-inline: 12px;
+}
+.settings-links strong {
+  font-weight: 500;
+}

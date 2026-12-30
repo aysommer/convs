@@ -202,6 +202,63 @@ try {
       : {}),
     args: ["--disable-dev-shm-usage"],
   });
+  // Pause one module at a time so even a warm local server exposes the fallback.
+  const routes = [
+    ["/", "overview", "overview", "summary", ".overview-summary", ".status-card", ".auth-tabs"],
+    ["/appearance", "appearance", "appearance", "choices", ".choice-grid", ".choice-card", ".btn{"],
+    ["/account", "account", "account", "tabs", ".auth-tabs", ".auth-tabs", ".auth-list"],
+    ["/profile", "Edit", "profile", "field", ".profile-form .field", ".profile-fields", ".privacy-grid"],
+    ["/privacy", "Privacy", "privacy", "tabs", ".profile-tabs", ".privacy-grid", ".profile-fields"],
+    ["/friends", "Friends", "friends", "field", ".connection-search", ".connection-search", ".select{"],
+    ["/settings", "settings", "settings", "link", ".settings-links > a", ".settings-links", ".account-card"],
+    ["/profiles/fixture", "PublicProfile", "public-profile", "portrait", ".profile-heading", ".profile-heading", ".profile-form"],
+  ];
+  for (const [path, chunk, kind, block, selector, required, excluded] of routes) {
+    viewer = ["/", "/appearance", "/account"].includes(path) ? anonymous : accountA;
+    const {context, page} = await makePage(1137);
+    const gate = Promise.withResolvers();
+    try {
+      const moduleUrl = new RegExp("/assets/" + chunk + "-[^/]+\\.js$");
+      const requested = page.waitForRequest(moduleUrl);
+      await page.route(moduleUrl, async route => {
+        await gate.promise;
+        await route.continue();
+      });
+      await page.goto(origin + path, { waitUntil: "commit" });
+      await requested;
+      const placeholder = page.locator('[data-loading="' + kind + '"] [data-block="' + block + '"]').first();
+      await placeholder.waitFor();
+      const before = await placeholder.boundingBox();
+      gate.resolve();
+      const component = page.locator(selector).first();
+      await component.waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      const after = await component.boundingBox();
+      for (const axis of ["x","y","width","height"]) {
+        assert.ok(Math.abs(before[axis] - after[axis]) <= 2,
+          path + " " + axis + " " + JSON.stringify({before,after}));
+      }
+      const assets = await page.evaluate(() => Array.from(document.styleSheets,
+        sheet => sheet.href).filter(Boolean));
+      const css = (await Promise.all(assets.map(href =>
+        readFile(resolve(dist, "." + new URL(href).pathname), "utf8")))).join("\n");
+      assert.ok(css.includes(required), path + " missing " + required);
+      assert.ok(!css.includes(excluded), path + " unexpectedly loaded " + excluded);
+      assert.ok(!css.includes(".modal-box") && !css.includes(".media-preview"));
+      if (path === "/") {
+        assert.ok(Buffer.byteLength(css) < 40000);
+        const sizes = await page.evaluate(() => performance.getEntriesByType("resource")
+          .filter(entry => entry.name.endsWith(".css")).map(entry => entry.decodedBodySize));
+        console.log("Overview CSS bytes", sizes.reduce((sum,size) => sum + size, 0));
+      }
+      await contained(page);
+      console.log("PASS: deferred resources and placeholder geometry", path);
+    } finally {
+      gate.resolve();
+      await context.close();
+    }
+  }
+  viewer = anonymous;
   for (const width of [320, 390, 768, 1024, 1137, 1440]) {
     const { context, page } = await makePage(width);
     await page.goto(origin);

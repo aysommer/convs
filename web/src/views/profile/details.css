@@ -1,0 +1,21 @@
+.profile-details {
+  margin: 20px 0 0;
+  display: grid;
+  gap: 0;
+}
+.profile-details > div {
+  display: grid;
+  grid-template-columns: minmax(90px, 130px) minmax(0, 1fr);
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--line);
+}
+.profile-details dt {
+  color: var(--ink-muted);
+  font-size: 0.875rem;
+}
+.profile-details dd {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

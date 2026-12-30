@@ -1,3 +1,4 @@
+import "./surface.css";
 import type { JSX } from "solid-js";
 /** Optional layout classes extend the shared section styles. */
 export type SurfaceProps = { class?: string; children?: JSX.Element };

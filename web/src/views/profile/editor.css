@@ -1,0 +1,17 @@
+.difference {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 16px;
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.difference strong {
+  grid-column: 1/-1;
+}
+.difference small {
+  color: var(--ink-muted);
+}
+.difference p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

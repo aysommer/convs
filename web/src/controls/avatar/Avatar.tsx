@@ -1,3 +1,4 @@
+import "./avatar.css";
 import type { JSX } from "solid-js";
 /** The name supplies both the visible initial and the accessible label. */
 export type AvatarProps = { name: string };

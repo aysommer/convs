@@ -1,3 +1,5 @@
+import "../modal.css";
+import "./dialog.css";
 import { createEffect, createUniqueId } from "solid-js";
 import type { JSX } from "solid-js";
 import { Button } from "../button";

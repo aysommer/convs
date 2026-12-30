@@ -1,6 +1,15 @@
+import { Skeleton } from "@/app/Skeleton";
+import "./settings.css";
+import "../profile/details.css";
+import "@/controls/forms.css";
+import "@/controls/check.css";
+import "@/controls/checkbox.css";
+import "@/controls/compare.css";
+import "@/controls/note.css";
 import type { JSX } from "solid-js";
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { Surface, Button } from "@/controls";
+import { Surface } from "@/controls/surface";
+import { Button } from "@/controls/button";
 import { identityRequest, issue } from "@/services/auth";
 import { parseSettings } from "@/services/profile";
 import type { Settings as SettingsData } from "@/services/profile";
@@ -124,9 +133,13 @@ export default function Settings(): JSX.Element {
         <Show
           when={data()}
           fallback={
-            <Button busy={busy()} onClick={() => void load()}>
-              Load preferences
-            </Button>
+            busy() ? (
+              <Skeleton kind="preferences" />
+            ) : (
+              <Button busy={busy()} onClick={() => void load()}>
+                Load preferences
+              </Button>
+            )
           }
         >
           {(d) => (

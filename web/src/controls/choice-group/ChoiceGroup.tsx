@@ -1,3 +1,5 @@
+import "../radio.css";
+import "./choice.css";
 import type { JSX } from "solid-js";
 import { createUniqueId, For } from "solid-js";
 

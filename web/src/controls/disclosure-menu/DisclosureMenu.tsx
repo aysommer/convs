@@ -1,3 +1,6 @@
+import "../menu.css";
+import "../button.css";
+import "../button/button.css";
 import type { JSX } from "solid-js";
 import { For } from "solid-js";
 import { Button } from "../button";

@@ -1,3 +1,4 @@
+import "./media.css";
 import type { JSX } from "solid-js";
 import { validPreview } from "./validate";
 import { Show } from "solid-js";

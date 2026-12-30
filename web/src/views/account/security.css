@@ -1,0 +1,25 @@
+.auth-list > li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 0;
+}
+.auth-list p {
+  margin: 2px 0;
+}
+.auth-secret,
+.recovery-codes code {
+  display: block;
+  font-family: monospace;
+  overflow-wrap: anywhere;
+  user-select: all;
+  padding: 10px;
+  white-space: normal;
+}
+.auth-secret {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  margin-block: 10px;
+}

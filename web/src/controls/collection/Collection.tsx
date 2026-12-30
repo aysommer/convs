@@ -1,3 +1,4 @@
+import "./collection.css";
 import { Show, For } from "solid-js";
 import type { JSX } from "solid-js";
 import { Feedback } from "../feedback";

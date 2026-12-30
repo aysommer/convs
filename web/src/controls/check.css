@@ -1,0 +1,11 @@
+.check-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  min-height: 44px;
+  margin: 8px 0;
+  cursor: pointer;
+}
+.check-row input {
+  flex-shrink: 0;
+}

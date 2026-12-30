@@ -1,7 +1,7 @@
 export { default } from "./Profile";
-export { ProfileCard, PublicProfileScreen } from "./Profile";
-export type {
-  ProfileCardProps,
-  PublicProfileScreenProps,
-  ProfileEditorProps,
-} from "./Profile";
+export { ProfileCard, type ProfileCardProps } from "./ProfileCard";
+export {
+  default as PublicProfileScreen,
+  type PublicProfileScreenProps,
+} from "./PublicProfile";
+export type { ProfileEditorProps } from "./Profile";

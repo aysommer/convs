@@ -1,0 +1,10 @@
+.modal-box.surface {
+  border-radius: 28px;
+  background: var(--tile);
+  padding: 24px;
+}
+.modal-box.surface h2 {
+  font-size: 1.5rem;
+  font-weight: 400;
+  margin-bottom: 12px;
+}

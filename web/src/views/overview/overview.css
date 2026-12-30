@@ -1,0 +1,123 @@
+.account-card p {
+  margin: 8px 0 0;
+  color: var(--ink-muted);
+}
+.account-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.shortcuts a {
+  display: flex;
+  align-items: center;
+  text-decoration: none;
+}
+.shortcuts a:hover {
+  background: var(--hover);
+}
+main:has(> .home) {
+  padding: 0;
+  background: transparent;
+  min-height: 0;
+}
+.screen.home {
+  grid-template-columns: minmax(0, 1fr) minmax(260px, 37.8%);
+  gap: var(--column-gap);
+  align-items: start;
+}
+.overview-flow {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+.overview-summary,
+.home .status-card,
+.shortcuts {
+  background: var(--color-base-100);
+  border-radius: 16px;
+  padding: 20px 24px;
+}
+.overview-summary {
+  display: grid;
+  gap: 16px;
+  align-content: space-between;
+  min-height: 167px;
+}
+.home .account-action {
+  margin: 0;
+  width: 100%;
+  justify-content: center;
+  height: 48px;
+}
+.shortcuts {
+  padding: 12px;
+}
+.shortcuts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-top: 12px;
+}
+.shortcuts a {
+  background: var(--tile);
+  border-radius: 12px;
+  gap: 14px;
+  padding: 16px;
+  font-weight: 500;
+  min-height: 64px;
+}
+.shortcuts svg {
+  color: var(--ink-muted);
+}
+.status-card .feedback,
+.account-card {
+  display: flex;
+  flex-flow: row wrap;
+  align-items: center;
+  gap: 8px 20px;
+  border-block-start: 1px solid var(--line);
+  padding: 16px 4px;
+}
+.home .account-card {
+  margin-top: 0;
+  border-bottom: 1px solid var(--line);
+}
+.home .feedback p,
+.account-card p {
+  margin: 0;
+}
+@media (min-width: 880px) {
+  .screen.home {
+    column-gap: 17px;
+  }
+  .shortcuts {
+    padding: 8px;
+  }
+  .shortcuts h2 {
+    padding-inline: 10px;
+  }
+  .shortcuts > div {
+    gap: 4px;
+    margin-top: 8px;
+  }
+  .shortcuts a {
+    padding: 6px 10px;
+    min-height: 38px;
+  }
+}
+@media (max-width: 879px) {
+  .screen.home {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .shortcuts > div {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  }
+}
+@media (max-width: 767px) {
+  .overview-summary,
+  .home .status-card {
+    padding: 18px 14px;
+    min-height: 0;
+  }
+}

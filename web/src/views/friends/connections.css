@@ -1,0 +1,35 @@
+.connection-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+  margin: 0.5rem 0;
+}
+.person-row {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--color-base-300);
+}
+.person-name {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  gap: 0.2rem;
+}
+.person-name small {
+  opacity: 0.75;
+}
+.connection-actions .check-row {
+  margin: 0;
+}
+.person-row:hover {
+  background: var(--hover);
+}
+.person-row {
+  padding-inline: 12px;
+}

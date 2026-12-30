@@ -1,3 +1,4 @@
+import "./workspace.css";
 import { createSignal, createEffect, For, Show, type JSX } from "solid-js";
 import { en } from "@/i18n";
 import type { Route } from "@/routes/router";

@@ -1,0 +1,27 @@
+.auth-form {
+  display: grid;
+  gap: 12px;
+  max-width: 32rem;
+  margin-block: 12px 20px;
+}
+.auth-form .action {
+  justify-self: start;
+}
+
+.auth-message {
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+.auth-form {
+  min-width: 0;
+}
+.auth-form {
+  grid-template-columns: minmax(0, 1fr);
+}
+.auth-message {
+  border-radius: 12px;
+  background: var(--tile);
+  border: 0;
+}

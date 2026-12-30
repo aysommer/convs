@@ -1,0 +1,30 @@
+.field {
+  display: grid;
+  gap: 8px;
+}
+.field label {
+  font-weight: 550;
+}
+.field-input {
+  width: 100%;
+  min-height: 44px;
+  color: var(--color-base-content);
+  border-color: var(--control-line);
+}
+.field-error {
+  color: var(--color-error);
+}
+.field-input {
+  border-radius: 6px;
+  box-shadow: none;
+  background-color: var(--color-base-100);
+}
+.field-input:focus {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -1px;
+}
+@media (max-width: 767px) {
+  .field-input {
+    font-size: 1rem;
+  }
+}

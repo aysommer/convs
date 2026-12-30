@@ -1,9 +1,12 @@
+import "./overview.css";
 import { AccountAction, Icon } from "@/app/Workspace";
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { HealthState } from "@/services/health";
 import type { Viewer } from "@/services/account";
-import { Button, Feedback, Surface } from "@/controls";
+import { Button } from "@/controls/button";
+import { Feedback } from "@/controls/feedback";
+import { Surface } from "@/controls/surface";
 import { en } from "@/i18n";
 /** Service readiness and viewer resolution can complete independently. */
 export type OverviewProps = {

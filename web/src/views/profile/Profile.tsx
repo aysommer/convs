@@ -1,3 +1,8 @@
+import "./editor.css";
+import "@/controls/sections.css";
+import "@/controls/forms.css";
+import "@/controls/note.css";
+import "@/controls/compare.css";
 import type { JSX } from "solid-js";
 import {
   createSignal,
@@ -6,9 +11,9 @@ import {
   Show,
   onCleanup,
   onMount,
-  lazy,
 } from "solid-js";
-import { Button, Surface, TextField, SelectField } from "@/controls";
+import { Button } from "@/controls/button";
+import { Surface } from "@/controls/surface";
 import { identityRequest, issue, record } from "@/services/auth";
 import {
   profileFields,
@@ -28,160 +33,7 @@ import type {
 } from "@/services/profile";
 import { parseLists } from "@/services/connections";
 import type { FriendList } from "@/services/connections";
-const RelationshipControls = lazy(() =>
-  import("@/views/friends").then((m) => ({ default: m.RelationshipControls })),
-);
-const VisibleFriends = lazy(() =>
-  import("@/views/friends").then((m) => ({ default: m.VisibleFriends })),
-);
-
-/** Compact cards use a lower heading level for side-by-side previews. */
-export type ProfileCardProps = { profile: PublicProfile; compact?: boolean };
-
-/** Displays only fields returned for the requested audience. */
-export function ProfileCard(props: ProfileCardProps): JSX.Element {
-  const name = () => props.profile.fields.display_name;
-  const initials = () =>
-    name()
-      ?.trim()
-      .split(/\s+/)
-      .slice(0, 2)
-      .map((x) => Array.from(x)[0] ?? "")
-      .join("")
-      .toUpperCase() ?? "";
-  return (
-    <Surface class="profile-card">
-      <div class="profile-heading">
-        <div class="avatar-placeholder" aria-hidden="true">
-          {initials() || "@"}
-        </div>
-        <div class="profile-title">
-          <Show
-            when={props.compact}
-            fallback={<h1>{name() ?? "@" + props.profile.handle}</h1>}
-          >
-            <h4>{name() ?? "@" + props.profile.handle}</h4>
-          </Show>
-          <Show when={name()}>
-            <p class="muted">@{props.profile.handle}</p>
-          </Show>
-          <Show when={props.profile.fields.status}>
-            <p class="profile-status">{props.profile.fields.status}</p>
-          </Show>
-        </div>
-      </div>
-      <Show when={props.profile.fields.biography}>
-        <section class="profile-about">
-          <h2>About</h2>
-          <p>{props.profile.fields.biography}</p>
-        </section>
-      </Show>
-      <Show
-        when={profileFields.some(
-          ([key]) =>
-            key !== "status" &&
-            key !== "biography" &&
-            Boolean(props.profile.fields[key]),
-        )}
-      >
-        <dl class="profile-details">
-          <For each={profileFields}>
-            {([key, label]) => (
-              <Show
-                when={
-                  key !== "status" &&
-                  key !== "biography" &&
-                  props.profile.fields[key]
-                }
-              >
-                <div>
-                  <dt>{label}</dt>
-                  <dd>{props.profile.fields[key]}</dd>
-                </div>
-              </Show>
-            )}
-          </For>
-        </dl>
-      </Show>
-    </Surface>
-  );
-}
-/** The active account determines whether relationship actions are shown. */
-export type PublicProfileScreenProps = {
-  handle: string;
-  account: string | undefined;
-};
-
-/** Loads a profile by handle and removes its projection after a block. */
-export function PublicProfileScreen(
-  props: PublicProfileScreenProps,
-): JSX.Element {
-  const [profile, setProfile] = createSignal<PublicProfile>();
-  const [state, setState] = createSignal<
-    "loading" | "missing" | "failed" | "ready"
-  >("loading");
-  const controller = new AbortController();
-  onCleanup(() => controller.abort());
-  /** Refreshes the current view and ignores replies after cancellation. */
-  async function load(): Promise<void> {
-    setProfile(undefined);
-    setState("loading");
-    const r = await identityRequest(
-      "profiles/" + props.handle,
-      "GET",
-      undefined,
-      controller.signal,
-    );
-    if (controller.signal.aborted) return;
-    const parsed = r.ok ? parsePublicProfile(r.data) : undefined;
-    setProfile(parsed);
-    setState(parsed ? "ready" : r.status === 404 ? "missing" : "failed");
-  }
-  onMount(() => void load());
-  return (
-    <div class="screen">
-      <Show
-        when={profile()}
-        fallback={
-          <Surface>
-            <h1>
-              {state() === "missing"
-                ? "Profile unavailable"
-                : state() === "failed"
-                  ? "Could not load profile"
-                  : "Loading profile"}
-            </h1>
-            <p>
-              {state() === "missing"
-                ? "This profile does not exist or is not visible to you."
-                : state() === "failed"
-                  ? "Try opening the page again."
-                  : "Please wait."}
-            </p>
-          </Surface>
-        }
-      >
-        {(x) => (
-          <>
-            <ProfileCard profile={x()} />
-            <Show when={props.account && props.account !== x().id}>
-              <RelationshipControls
-                id={x().id}
-                changed={(blocked) => {
-                  if (blocked) {
-                    setProfile(undefined);
-                    location.assign("/friends#blocked");
-                  } else void load();
-                }}
-              />
-              <VisibleFriends id={x().id} />
-            </Show>
-          </>
-        )}
-      </Show>
-    </div>
-  );
-}
+import { Skeleton } from "@/app/Skeleton";
 /** One draft value and the corresponding saved value. */
 type Difference = { label: string; mine: string; current: string };
 /** Compares only the fields belonging to the active editor section. */
@@ -266,7 +118,32 @@ function Conflict(props: ConflictProps): JSX.Element {
   );
 }
 /** The selected section determines which fields the editor submits. */
-export type ProfileEditorProps = { section: "profile" | "privacy" };
+export type ProfileEditorProps = {
+  section: "profile" | "privacy";
+  fields: (props: EditorFields) => JSX.Element;
+};
+/** A single draft owner keeps changes and preview invalidation in sync across field groups. */
+export type EditorFields = {
+  d: () => OwnProfile;
+  savedHandle: () => string;
+  edit: (update: (d: OwnProfile) => OwnProfile) => void;
+  editPrivacy: (update: (p: Privacy) => Privacy) => void;
+  options: (
+    p: Privacy,
+    key: string,
+    action?: boolean,
+  ) => readonly { value: string; label: string }[];
+  selected: (p: Privacy, key: string, action?: boolean) => string;
+  chooseAudience: (key: string, value: string, action?: boolean) => void;
+  role: () => PreviewRole;
+  setRole: (value: PreviewRole) => void;
+  lists: () => FriendList[];
+  previewList: () => string;
+  setPreviewList: (value: string) => void;
+  busy: () => boolean;
+  preview: () => { current?: PublicProfile; after?: PublicProfile } | undefined;
+  previewDraft: () => Promise<void>;
+};
 
 /** Edits profile details or privacy rules using a revision-checked draft. */
 export default function ProfileEditor(props: ProfileEditorProps): JSX.Element {
@@ -507,7 +384,9 @@ export default function ProfileEditor(props: ProfileEditorProps): JSX.Element {
         when={draft()}
         fallback={
           <Surface>
-            <p>{busy() ? "Loading…" : "Profile unavailable."}</p>
+            <Show when={busy()} fallback={<p>Profile unavailable.</p>}>
+              <Skeleton kind={privacy() ? "privacyFields" : "fields"} />
+            </Show>
             <Show when={!busy()}>
               <Button onClick={() => void load()}>Try again</Button>
             </Show>
@@ -534,221 +413,23 @@ export default function ProfileEditor(props: ProfileEditorProps): JSX.Element {
               }}
             >
               <fieldset disabled={busy()} class="profile-form">
-                <Show
-                  when={!privacy()}
-                  fallback={
-                    <>
-                      <Surface>
-                        <h2>Profile access</h2>
-                        <label class="check-row">
-                          <input
-                            class="checkbox"
-                            type="checkbox"
-                            checked={d().privacy.guest_visible}
-                            onChange={(e) =>
-                              editPrivacy((p) => ({
-                                ...p,
-                                guest_visible: e.currentTarget.checked,
-                              }))
-                            }
-                          />
-                          Allow guests to open my profile
-                        </label>
-                        <label class="check-row">
-                          <input
-                            class="checkbox"
-                            type="checkbox"
-                            checked={d().privacy.directory_visible}
-                            onChange={(e) =>
-                              editPrivacy((p) => ({
-                                ...p,
-                                directory_visible: e.currentTarget.checked,
-                              }))
-                            }
-                          />
-                          Allow my profile to appear in the directory
-                        </label>
-                        <p class="muted">
-                          Directory listing does not grant guest access.
-                          Individual field controls still apply.
-                        </p>
-                      </Surface>
-                      <Surface>
-                        <h2>Who can see</h2>
-                        <div class="privacy-grid">
-                          <For each={visibilityFields}>
-                            {([key, label]) => (
-                              <SelectField
-                                label={label}
-                                options={options(d().privacy, key)}
-                                value={selected(d().privacy, key)}
-                                onChange={(value) => chooseAudience(key, value)}
-                              />
-                            )}
-                          </For>
-                        </div>
-                      </Surface>
-                      <Surface>
-                        <h2>Interactions</h2>
-                        <div class="privacy-grid">
-                          <For each={interactions}>
-                            {([key, label]) => (
-                              <SelectField
-                                label={label}
-                                options={options(d().privacy, key, true)}
-                                value={selected(d().privacy, key, true)}
-                                onChange={(value) =>
-                                  chooseAudience(key, value, true)
-                                }
-                              />
-                            )}
-                          </For>
-                        </div>
-                        <p class="muted">
-                          Friend and list rules apply to profile fields and
-                          friends. Collection and interaction services will
-                          enforce their rules when enabled. Manage lists in
-                          Connections.
-                        </p>
-                      </Surface>
-                      <Surface>
-                        <h2>Preview access</h2>
-                        <SelectField<PreviewRole>
-                          label="View as"
-                          value={role()}
-                          options={[
-                            { value: "guest", label: "Guest" },
-                            { value: "member", label: "Signed-in member" },
-                            { value: "friend", label: "Friend (simulation)" },
-                          ]}
-                          onChange={setRole}
-                        />
-                        <Show when={role() === "friend" && lists().length}>
-                          <SelectField
-                            label="Simulate list membership"
-                            value={previewList()}
-                            options={[
-                              { value: "", label: "No selected list" },
-                              ...lists().map((l) => ({
-                                value: l.id,
-                                label: l.name,
-                              })),
-                            ]}
-                            onChange={setPreviewList}
-                          />
-                        </Show>
-                        <Button
-                          onClick={() => void previewDraft()}
-                          busy={busy()}
-                        >
-                          Compare visibility
-                        </Button>
-                        <Show when={preview()}>
-                          {(p) => (
-                            <div class="preview-grid">
-                              <section>
-                                <h3>Saved profile</h3>
-                                <Show
-                                  when={p().current}
-                                  fallback={
-                                    <p>Profile unavailable to this audience.</p>
-                                  }
-                                >
-                                  {(x) => <ProfileCard profile={x()} compact />}
-                                </Show>
-                              </section>
-                              <section>
-                                <h3>With your changes</h3>
-                                <Show
-                                  when={p().after}
-                                  fallback={
-                                    <p>Profile unavailable to this audience.</p>
-                                  }
-                                >
-                                  {(x) => <ProfileCard profile={x()} compact />}
-                                </Show>
-                              </section>
-                            </div>
-                          )}
-                        </Show>
-                      </Surface>
-                    </>
-                  }
-                >
-                  <Surface>
-                    <div class="surface-header">
-                      <h2>Identity</h2>
-                      <a class="text-link" href={"/profiles/" + savedHandle()}>
-                        View profile
-                      </a>
-                    </div>
-                    <TextField
-                      label="Display name"
-                      value={d().display_name}
-                      onInput={(v) => edit((x) => ({ ...x, display_name: v }))}
-                    />
-                    <TextField
-                      label="Handle"
-                      value={d().handle}
-                      onInput={(v) => edit((x) => ({ ...x, handle: v }))}
-                    />
-                    <p class="muted">
-                      3–32 lowercase letters, digits or underscores. Previous
-                      handles remain attached to your account.
-                    </p>
-                  </Surface>
-                  <Surface>
-                    <h2>Personal details</h2>
-                    <div class="profile-fields">
-                      <For each={profileFields}>
-                        {([key, label, max]) => (
-                          <label class="field">
-                            <span>{label}</span>
-                            {key === "biography" ||
-                            key === "interests" ||
-                            key === "contacts" ? (
-                              <textarea
-                                class="textarea field-input"
-                                rows={key === "biography" ? 4 : 2}
-                                maxLength={max}
-                                value={d().fields[key]}
-                                onInput={(e) =>
-                                  edit((x) => ({
-                                    ...x,
-                                    fields: {
-                                      ...x.fields,
-                                      [key]: e.currentTarget.value,
-                                    },
-                                  }))
-                                }
-                              />
-                            ) : (
-                              <input
-                                class="input field-input"
-                                type={key === "birthday" ? "date" : "text"}
-                                maxLength={max}
-                                value={d().fields[key]}
-                                onInput={(e) =>
-                                  edit((x) => ({
-                                    ...x,
-                                    fields: {
-                                      ...x.fields,
-                                      [key]: e.currentTarget.value,
-                                    },
-                                  }))
-                                }
-                              />
-                            )}
-                          </label>
-                        )}
-                      </For>
-                    </div>
-                    <p class="muted">
-                      Optional fields are hidden unless you allow an audience to
-                      see them.
-                    </p>
-                  </Surface>
-                </Show>
+                <props.fields
+                  d={d}
+                  savedHandle={savedHandle}
+                  edit={edit}
+                  editPrivacy={editPrivacy}
+                  options={options}
+                  selected={selected}
+                  chooseAudience={chooseAudience}
+                  role={role}
+                  setRole={setRole}
+                  lists={lists}
+                  previewList={previewList}
+                  setPreviewList={setPreviewList}
+                  busy={busy}
+                  preview={preview}
+                  previewDraft={previewDraft}
+                />
                 <div class="form-actions">
                   <Button
                     type="submit"

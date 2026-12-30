@@ -1,0 +1,26 @@
+.avatar-placeholder {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--tile);
+  font-weight: 600;
+  color: var(--color-primary);
+}
+.avatar-placeholder {
+  flex: 0 0 76px;
+  height: 76px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--selection);
+  font-weight: 500;
+  font-size: 1.55rem;
+}
+@media (max-width: 700px) {
+  .avatar-placeholder {
+    flex-basis: 56px;
+    height: 56px;
+  }
+}

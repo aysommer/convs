@@ -1,0 +1,6 @@
+@import "tailwindcss/utilities" source(none);
+@plugin "daisyui" {
+  themes: false;
+  include: button;
+}
+@source inline("btn btn-primary btn-ghost btn-outline btn-sm");

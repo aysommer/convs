@@ -1,0 +1,6 @@
+@import "tailwindcss/utilities" source(none);
+@plugin "daisyui" {
+  themes: false;
+  include: tab;
+}
+@source inline("tabs tabs-border tab tab-active");

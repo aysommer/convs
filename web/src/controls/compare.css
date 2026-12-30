@@ -1,0 +1,12 @@
+.comparison {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 16px;
+  background: var(--color-base-100);
+  overflow-wrap: anywhere;
+}
+.comparison {
+  border-radius: 12px;
+  background: var(--tile);
+  border: 0;
+}

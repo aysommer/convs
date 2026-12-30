@@ -1,6 +1,7 @@
 import type { JSX } from "solid-js";
 import { createEffect, createSignal, Show } from "solid-js";
-import { ChoiceGroup, Surface } from "@/controls";
+import { ChoiceGroup } from "@/controls/choice-group";
+import { Surface } from "@/controls/surface";
 import type { ThemePreference } from "@/services/theme";
 import { en } from "@/i18n";
 const choices = [

@@ -1,0 +1,36 @@
+.connection-search {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+  margin: 0.75rem 0;
+}
+.connection-search .field {
+  flex: 1;
+  min-width: min(100%, 12rem);
+}
+.profile-tabs:has(.btn-sm) {
+  gap: 8px;
+  padding: 0 0 12px;
+}
+.profile-tabs .btn-sm {
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid var(--control-line);
+  border-radius: 8px;
+  font-weight: 500;
+  min-height: 36px;
+}
+.profile-tabs .btn-sm:hover {
+  background: var(--hover);
+}
+.profile-tabs .btn-sm[aria-pressed="true"] {
+  background: var(--selection);
+  border-color: transparent;
+  color: var(--selected-ink);
+}
+@media (max-width: 767px) {
+  .profile-tabs .btn-sm {
+    min-height: 44px;
+  }
+}

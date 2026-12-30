@@ -1,3 +1,5 @@
+import "../tab.css";
+import "./tabs.css";
 import { createMemo, createUniqueId, For, Show, onCleanup } from "solid-js";
 import type { JSX } from "solid-js";
 
