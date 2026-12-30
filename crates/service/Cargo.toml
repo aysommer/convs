@@ -1,0 +1,49 @@
+[package]
+name = "convs-service"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "convs"
+path = "src/main.rs"
+
+[dependencies]
+convs-core = { path = "../core" }
+axum.workspace = true
+sqlx.workspace = true
+tokio.workspace = true
+
+uuid.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+hmac.workspace = true
+base64.workspace = true
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+
+[dependencies.argon2]
+version = "0.5"
+
+[dependencies.chacha20poly1305]
+version = "0.10"
+
+[dependencies.sha1]
+version = "0.11"
+
+[dependencies.subtle]
+version = "2"
+
+[dependencies.data-encoding]
+version = "2"
+
+[dependencies.lettre]
+version = "0.11"
+default-features = false
+features = ["builder", "smtp-transport", "tokio1"]
+
+[dependencies.getrandom]
+workspace = true
