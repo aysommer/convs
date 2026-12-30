@@ -312,7 +312,7 @@ fn protect(router: Router<AppState>, state: AppState) -> Router {
 pub fn routes(state: AppState, include_viewer: bool) -> Router {
     let router = base_routes(include_viewer);
     let router = if include_viewer && state.identity.is_some() {
-        crate::profiles::routes(crate::identity::routes(router))
+        crate::connections::routes(crate::profiles::routes(crate::identity::routes(router)))
     } else {
         router
     };
