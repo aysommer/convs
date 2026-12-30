@@ -272,6 +272,17 @@ try {
         fullPage: true,
       });
     }
+    const search = page.getByRole("searchbox");
+    await search.fill("privacy");
+    await page.getByText("No matching pages").waitFor();
+    await search.press("Escape");
+    assert.equal(await search.inputValue(), "");
+    await search.fill("account");
+    await search.press("Enter");
+    await page.waitForURL(origin + "/account");
+    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    await contained(page);
+    assert.equal(await search.inputValue(), "");
     await context.close();
     const zoom = await makePage(Math.floor(width / 2), 450, 2);
     await zoom.page.goto(`${origin}/appearance`);

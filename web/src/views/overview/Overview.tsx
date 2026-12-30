@@ -1,3 +1,4 @@
+import { Icon } from "@/app/Workspace";
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
 import type { HealthState } from "@/services/health";
@@ -15,10 +16,33 @@ export type OverviewProps = {
 /** Shows service readiness separately from the account check. */
 export default function Overview(props: OverviewProps): JSX.Element {
   return (
-    <div class="screen">
+    <div class="screen home">
       <div class="page-heading">
         <h1>{en.overviewTitle}</h1>
       </div>
+      <section class="shortcuts">
+        <h2>Quick access</h2>
+        <div>
+          <Show when={props.viewer?.kind === "member"}>
+            <a href="/profile">
+              <Icon name="profile" />
+              Profile
+            </a>
+            <a href="/friends">
+              <Icon name="friends" />
+              Connections
+            </a>
+          </Show>
+          <a href="/account">
+            <Icon name="account" />
+            {en.accountTitle}
+          </a>
+          <a href="/appearance">
+            <Icon name="appearance" />
+            Theme preferences
+          </a>
+        </div>
+      </section>
       <Surface class="status-card">
         <div class="surface-header">
           <h2>{en.statusTitle}</h2>

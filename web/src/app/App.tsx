@@ -7,7 +7,6 @@ import {
   Switch,
   Match,
   Suspense,
-  For,
   Show,
 } from "solid-js";
 import type { JSX } from "solid-js";
@@ -36,11 +35,7 @@ const PublicProfileScreen = lazy(() =>
 );
 const Friends = lazy(() => import("@/views/friends"));
 const Settings = lazy(() => import("@/views/settings"));
-const links = [
-  { href: "/", route: "overview", label: en.overview },
-  { href: "/appearance", route: "appearance", label: en.appearance },
-] as const;
-
+import { Workspace } from "./Workspace";
 /** Coordinates routing, account-scoped requests and the active theme. */
 export default function App(): JSX.Element {
   const [path, setPath] = createSignal(location.pathname);
@@ -251,219 +246,140 @@ export default function App(): JSX.Element {
       removeEventListener("pagehide", pagehide);
     });
   });
-  /** Marks the current route and preserves native modified-link clicks. */
-  function NavigationLinks(): JSX.Element {
-    return (
-      <For each={links}>
-        {(link) => (
-          <a
-            href={link.href}
-            aria-current={route() === link.route ? "page" : undefined}
-            onClick={(event) => navigate(event, link.href)}
-          >
-            {link.label}
-          </a>
-        )}
-      </For>
-    );
-  }
   return (
-    <>
-      <a href="#main-content" class="skip-link">
-        {en.skip}
-      </a>
-      <header class="topbar">
-        <div class="topbar-inner">
-          <a
-            href="/"
-            class="wordmark"
-            onClick={(event) => navigate(event, "/")}
-          >
-            {en.brand}
-            <span aria-hidden="true" class="wordmark-dot" />
-          </a>
-          <div class="header-account">
-            <Show when={viewer()?.kind === "member"}>
-              <a
-                class="text-link"
-                href="/profile"
-                onClick={(e) => navigate(e, "/profile")}
-              >
-                Profile
-              </a>
-              <a
-                class="text-link"
-                href="/settings"
-                onClick={(e) => navigate(e, "/settings")}
-              >
-                Settings
-              </a>
-            </Show>
-            <a
-              class="text-link"
-              href="/account"
-              onClick={(event) => navigate(event, "/account")}
-            >
-              {viewer()?.kind === "member" ? en.accountTitle : "Sign in"}
-            </a>
-            <span class="session-state" role="status">
-              <span
-                class="session-dot"
-                classList={{ active: viewer()?.kind === "member" }}
-                aria-hidden="true"
+    <Workspace
+      viewer={viewer()}
+      loading={viewerLoading()}
+      route={route()}
+      navigate={navigate}
+      open={changeRoute}
+    >
+      <main id="main-content" ref={main} tabindex="-1">
+        <Suspense
+          fallback={
+            <Surface>
+              <Feedback
+                kind="loading"
+                title={en.loading}
+                description={en.loadingDescription}
               />
-              <Show
-                when={viewer()}
-                fallback={viewerLoading() ? en.checking : en.sessionUnavailable}
-              >
-                {(current) =>
-                  current().kind === "member" ? en.signedIn : en.signedOut
-                }
-              </Show>
-            </span>
-          </div>
-        </div>
-      </header>
-      <div class="layout">
-        <nav class="navigation" aria-label={en.navigation}>
-          <NavigationLinks />
-          <Show when={viewer()?.kind === "member"}>
-            <a
-              href="/friends"
-              aria-current={route() === "friends" ? "page" : undefined}
-              onClick={(e) => navigate(e, "/friends")}
-            >
-              Connections
-            </a>
-          </Show>
-        </nav>
-        <main id="main-content" ref={main} tabindex="-1">
-          <Suspense
+            </Surface>
+          }
+        >
+          <Switch
             fallback={
               <Surface>
                 <Feedback
-                  kind="loading"
-                  title={en.loading}
-                  description={en.loadingDescription}
+                  kind="denied"
+                  title={en.missingTitle}
+                  description={en.missingDescription}
                 />
+                <a
+                  class="text-link"
+                  href="/"
+                  onClick={(event) => navigate(event, "/")}
+                >
+                  {en.back}
+                </a>
               </Surface>
             }
           >
-            <Switch
-              fallback={
-                <Surface>
-                  <Feedback
-                    kind="denied"
-                    title={en.missingTitle}
-                    description={en.missingDescription}
-                  />
-                  <a
-                    class="text-link"
-                    href="/"
-                    onClick={(event) => navigate(event, "/")}
-                  >
-                    {en.back}
-                  </a>
-                </Surface>
+            <Match when={route() === "overview"}>
+              <Overview
+                status={status()}
+                viewer={viewer()}
+                viewerLoading={viewerLoading()}
+                retry={() => void refresh()}
+              />
+            </Match>
+            <Match when={route() === "account"}>
+              <Account
+                viewer={viewer()}
+                loading={viewerLoading()}
+                refresh={() => void refresh()}
+              />
+            </Match>
+            <Match
+              when={
+                route() === "profile" ||
+                route() === "privacy" ||
+                route() === "settings"
               }
             >
-              <Match when={route() === "overview"}>
-                <Overview
-                  status={status()}
-                  viewer={viewer()}
-                  viewerLoading={viewerLoading()}
-                  retry={() => void refresh()}
-                />
-              </Match>
-              <Match when={route() === "account"}>
-                <Account
-                  viewer={viewer()}
-                  loading={viewerLoading()}
-                  refresh={() => void refresh()}
-                />
-              </Match>
-              <Match
-                when={
-                  route() === "profile" ||
-                  route() === "privacy" ||
-                  route() === "settings"
+              <Show
+                when={viewer()?.kind === "member" && !viewerLoading()}
+                fallback={
+                  <Surface>
+                    <h1>
+                      {viewerLoading()
+                        ? "Checking session"
+                        : "Sign in to continue"}
+                    </h1>
+                    <a class="text-link" href="/account">
+                      Account
+                    </a>
+                  </Surface>
                 }
               >
                 <Show
-                  when={viewer()?.kind === "member" && !viewerLoading()}
+                  when={route() === "settings"}
                   fallback={
-                    <Surface>
-                      <h1>
-                        {viewerLoading()
-                          ? "Checking session"
-                          : "Sign in to continue"}
-                      </h1>
-                      <a class="text-link" href="/account">
-                        Account
-                      </a>
-                    </Surface>
+                    <Show when={route() as "profile" | "privacy"} keyed>
+                      {(section) => <ProfileEditor section={section} />}
+                    </Show>
                   }
                 >
-                  <Show
-                    when={route() === "settings"}
-                    fallback={
-                      <Show when={route() as "profile" | "privacy"} keyed>
-                        {(section) => <ProfileEditor section={section} />}
-                      </Show>
-                    }
-                  >
-                    <Settings />
-                  </Show>
+                  <Settings />
                 </Show>
-              </Match>
-              <Match when={route() === "friends"}>
-                <Show
-                  when={viewer()?.kind === "member" && !viewerLoading()}
-                  fallback={
-                    <Surface>
-                      <h1>Sign in to continue</h1>
-                      <a href="/account">Account</a>
-                    </Surface>
-                  }
-                >
-                  <Friends />
-                </Show>
-              </Match>
-              <Match when={route() === "public-profile"}>
-                <Show
-                  when={
-                    viewer() && !viewerLoading() && profileHandle(path())
-                      ? path() + ":" + (scopeKey(viewer()) ?? "guest")
-                      : undefined
-                  }
-                  keyed
-                  fallback={
-                    <Surface>
-                      <p>Checking access…</p>
-                    </Surface>
-                  }
-                >
-                  {(key) => (
-                    <PublicProfileScreen
-                      handle={profileHandle(key.split(":")[0] ?? "")!}
-                      account={account()}
-                    />
-                  )}
-                </Show>
-              </Match>
-              <Match when={route() === "appearance"}>
-                <Appearance
-                  theme={theme()}
-                  choose={(value) => void updateTheme(value)}
-                  busy={themeBusy() || viewerLoading() || !viewer()}
-                  error={themeError()}
-                  member={viewer()?.kind === "member"}
-                />
-              </Match>
-            </Switch>
-          </Suspense>
-        </main>
-      </div>
-    </>
+              </Show>
+            </Match>
+            <Match when={route() === "friends"}>
+              <Show
+                when={viewer()?.kind === "member" && !viewerLoading()}
+                fallback={
+                  <Surface>
+                    <h1>Sign in to continue</h1>
+                    <a href="/account">Account</a>
+                  </Surface>
+                }
+              >
+                <Friends />
+              </Show>
+            </Match>
+            <Match when={route() === "public-profile"}>
+              <Show
+                when={
+                  viewer() && !viewerLoading() && profileHandle(path())
+                    ? path() + ":" + (scopeKey(viewer()) ?? "guest")
+                    : undefined
+                }
+                keyed
+                fallback={
+                  <Surface>
+                    <p>Checking access…</p>
+                  </Surface>
+                }
+              >
+                {(key) => (
+                  <PublicProfileScreen
+                    handle={profileHandle(key.split(":")[0] ?? "")!}
+                    account={account()}
+                  />
+                )}
+              </Show>
+            </Match>
+            <Match when={route() === "appearance"}>
+              <Appearance
+                theme={theme()}
+                choose={(value) => void updateTheme(value)}
+                busy={themeBusy() || viewerLoading() || !viewer()}
+                error={themeError()}
+                member={viewer()?.kind === "member"}
+              />
+            </Match>
+          </Switch>
+        </Suspense>
+      </main>
+    </Workspace>
   );
 }
