@@ -244,6 +244,11 @@ try {
       env.CONVS_RUNTIME_PASSWORD_FILE,
     );
     await stop(old);
+    admin = await connect();
+    // An existing synthetic account checks that migration backfills both profile rows.
+    const exists = (await admin.query("SELECT to_regclass('convs.accounts') IS NOT NULL AS present")).rows[0].present;
+    if (exists) await admin.query("INSERT INTO convs.accounts(id,email,handle,display_name,password_hash,verified_at) VALUES('99999999-9999-4999-8999-999999999999','upgrade@example.test','upgrade_fixture','Upgrade Fixture','not-a-password-hash',now())");
+    await admin.end();
   }
   execute(
     binary,
@@ -262,8 +267,14 @@ try {
   );
   assert.deepEqual(
     versions.rows.map((r) => Number(r.version)),
-    [1, 2, 3, 4],
+    [1, 2, 3, 4, 5],
   );
+  if (previous) {
+    const backfill = await admin.query("SELECT p.account_id,h.handle FROM convs.profiles p JOIN convs.profile_handles h ON h.account_id=p.account_id JOIN convs.accounts a ON a.id=p.account_id WHERE a.handle='upgrade_fixture'");
+    const oldAccount = await admin.query("SELECT id FROM convs.accounts WHERE handle='upgrade_fixture'");
+    assert.equal(backfill.rowCount,oldAccount.rowCount);
+    if(oldAccount.rowCount)assert.equal(backfill.rows[0].handle,"upgrade_fixture");
+  }
   await admin.end();
   if (previous) {
     const old = await start(
