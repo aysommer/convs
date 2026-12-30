@@ -11,7 +11,7 @@ publish = false
 [workspace.dependencies]
 axum = "0.8"
 getrandom = "0.3"
-sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid"] }
+sqlx = { version = "0.9.1", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros", "uuid", "json"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "signal", "net", "io-util", "time", "sync"] }
 
 uuid = { version = "1", features = ["v4", "serde"] }
