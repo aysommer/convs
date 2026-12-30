@@ -1,7 +1,7 @@
 import { createEffect, createSignal, Show } from "solid-js";
-import { ChoiceGroup, Surface } from "../components/controls";
-import type { ThemePreference } from "../theme";
-import { en } from "../messages";
+import { ChoiceGroup, Surface } from "@/controls";
+import type { ThemePreference } from "@/services/theme";
+import { en } from "@/i18n";
 const choices = [
   { value: "light", label: en.light, description: en.lightDescription },
   { value: "dark", label: en.dark, description: en.darkDescription },

@@ -1,6 +1,6 @@
 import { render } from "solid-js/web";
-import App from "./App";
-import "./styles.css";
+import { App } from "@/app";
+import "@/app/styles.css";
 
 const root = document.getElementById("app");
 if (!root) throw new Error("Missing application root");

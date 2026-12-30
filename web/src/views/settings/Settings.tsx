@@ -1,8 +1,8 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
-import { Surface, Button } from "../components/controls";
-import { identityRequest, issue } from "../auth";
-import { parseSettings } from "../profile";
-import type { Settings as SettingsData } from "../profile";
+import { Surface, Button } from "@/controls";
+import { identityRequest, issue } from "@/services/auth";
+import { parseSettings } from "@/services/profile";
+import type { Settings as SettingsData } from "@/services/profile";
 
 export default function Settings(){
   const [data,setData]=createSignal<SettingsData>();

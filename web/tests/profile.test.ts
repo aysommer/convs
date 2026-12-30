@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { parsePublicProfile,parseOwnProfile,parseSettings,profileHandle,profileFields } from "../src/profile.ts";
+import { parsePublicProfile,parseOwnProfile,parseSettings,profileHandle,profileFields } from "../src/services/profile.ts";
 test("profile projection only renders known, present fields",()=>{
   assert.deepEqual(parsePublicProfile({id:"a",handle:"example",fields:{display_name:"Example",status:"",city:"City",password_hash:"hidden",unknown:"hidden"},email:"hidden"}),{id:"a",handle:"example",fields:{display_name:"Example",city:"City"}});
   assert.equal(parsePublicProfile({foo:"bad"}),undefined);

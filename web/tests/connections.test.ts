@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { test } from "node:test";
-import { parsePeople, parseLists, parseRelationship, peoplePath } from "../src/connections.ts";
+import { parsePeople, parseLists, parseRelationship, peoplePath } from "../src/services/connections.ts";
 const id="11111111-1111-4111-8111-111111111111";
 test("connection data excludes unexpected private fields",()=>{
   assert.deepEqual(parsePeople({items:[{id,handle:"fixture",display_name:null,email:"secret"}],next_offset:50}),{items:[{id,handle:"fixture"}],next_offset:50});

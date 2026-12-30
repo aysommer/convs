@@ -5,7 +5,7 @@ import {
   fetchViewer,
   readViewer,
   scopeKey,
-} from "../src/account.ts";
+} from "../src/services/account.ts";
 const a = {
   kind: "member",
   account: "11111111-1111-4111-8111-111111111111",

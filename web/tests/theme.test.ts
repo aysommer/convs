@@ -5,8 +5,8 @@ import {
   saveTheme,
   resolveTheme,
   themePreference,
-} from "../src/theme.ts";
-import { routeFor } from "../src/router.ts";
+} from "../src/services/theme.ts";
+import { routeFor } from "../src/routes/router.ts";
 test("system alone follows device and invalid preference defaults to light", () => {
   assert.equal(resolveTheme("light", true), "light");
   assert.equal(resolveTheme("dark", false), "dark");

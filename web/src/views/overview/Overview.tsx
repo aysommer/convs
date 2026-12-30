@@ -1,8 +1,8 @@
 import { Show } from "solid-js";
-import type { HealthState } from "../health";
-import type { Viewer } from "../account";
-import { Button, Feedback, Surface } from "../components/controls";
-import { en } from "../messages";
+import type { HealthState } from "@/services/health";
+import type { Viewer } from "@/services/account";
+import { Button, Feedback, Surface } from "@/controls";
+import { en } from "@/i18n";
 export default function Overview(props: {
   status: HealthState;
   viewer: Viewer | undefined;

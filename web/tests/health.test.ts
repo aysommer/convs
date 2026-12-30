@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { checkHealth, readHealth } from "../src/health.ts";
+import { checkHealth, readHealth } from "../src/services/health.ts";
 
 test("recognizes only a successful health payload", () => {
   assert.equal(readHealth({ status: "ok" }), "ready");

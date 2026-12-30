@@ -1,12 +1,12 @@
 import { createSignal, createEffect, For, Show, onCleanup, onMount, lazy } from "solid-js";
-import { Button, Surface, TextField, SelectField } from "../components/controls";
-import { identityRequest, issue, record } from "../auth";
-import { profileFields, visibilityFields, interactions, audienceOptions, audienceLabel, parseOwnProfile, parsePublicProfile } from "../profile";
-import type { Audience, OwnProfile, PublicProfile, PreviewRole, Privacy } from "../profile";
-import { parseLists } from "../connections";
-import type { FriendList } from "../connections";
-const RelationshipControls=lazy(()=>import("./Friends").then(m=>({default:m.RelationshipControls})));
-const VisibleFriends=lazy(()=>import("./Friends").then(m=>({default:m.VisibleFriends})));
+import { Button, Surface, TextField, SelectField } from "@/controls";
+import { identityRequest, issue, record } from "@/services/auth";
+import { profileFields, visibilityFields, interactions, audienceOptions, audienceLabel, parseOwnProfile, parsePublicProfile } from "@/services/profile";
+import type { Audience, OwnProfile, PublicProfile, PreviewRole, Privacy } from "@/services/profile";
+import { parseLists } from "@/services/connections";
+import type { FriendList } from "@/services/connections";
+const RelationshipControls=lazy(()=>import("@/views/friends").then(m=>({default:m.RelationshipControls})));
+const VisibleFriends=lazy(()=>import("@/views/friends").then(m=>({default:m.VisibleFriends})));
 
 export function ProfileCard(props:{profile:PublicProfile;compact?:boolean}) {
   const name=()=>props.profile.fields.display_name;

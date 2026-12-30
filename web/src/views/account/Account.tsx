@@ -1,8 +1,8 @@
 import { createSignal, onCleanup, onMount, For, Show, Switch, Match } from "solid-js";
-import { Button, Surface } from "../components/controls";
-import { identityRequest, issue, record } from "../auth";
-import type { ApiResult } from "../auth";
-import type { Viewer } from "../account";
+import { Button, Surface } from "@/controls";
+import { identityRequest, issue, record } from "@/services/auth";
+import type { ApiResult } from "@/services/auth";
+import type { Viewer } from "@/services/account";
 
 type Field = { key: string; label: string; type?: string; autocomplete?: string; optional?: boolean; min?: number };
 const address: Field = { key: "email", label: "Email address", type: "email", autocomplete: "email" };

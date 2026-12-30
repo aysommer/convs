@@ -11,24 +11,24 @@ import {
   Show,
 } from "solid-js";
 import type { JSX } from "solid-js";
-import { checkHealth } from "./health";
-import type { HealthState } from "./health";
-import { AccountScope, fetchViewer, scopeKey } from "./account";
-import type { Viewer } from "./account";
-import { loadTheme, resolveTheme, saveTheme, browserStorage } from "./theme";
-import type { ThemePreference } from "./theme";
-import { routeFor } from "./router";
-import { identityRequest, issue } from "./auth";
-import { parseSettings, profileHandle } from "./profile";
-import { Feedback, Surface } from "./components/controls";
-import { en } from "./messages";
-const Overview = lazy(() => import("./screens/Overview"));
-const Appearance = lazy(() => import("./screens/Appearance"));
-const Account = lazy(() => import("./screens/Account"));
-const ProfileEditor = lazy(() => import("./screens/Profile"));
-const PublicProfileScreen = lazy(() => import("./screens/Profile").then(m=>({default:m.PublicProfileScreen})));
-const Friends = lazy(() => import("./screens/Friends"));
-const Settings = lazy(() => import("./screens/Settings"));
+import { checkHealth } from "@/services/health";
+import type { HealthState } from "@/services/health";
+import { AccountScope, fetchViewer, scopeKey } from "@/services/account";
+import type { Viewer } from "@/services/account";
+import { loadTheme, resolveTheme, saveTheme, browserStorage } from "@/services/theme";
+import type { ThemePreference } from "@/services/theme";
+import { routeFor } from "@/routes/router";
+import { identityRequest, issue } from "@/services/auth";
+import { parseSettings, profileHandle } from "@/services/profile";
+import { Feedback, Surface } from "@/controls";
+import { en } from "@/i18n";
+const Overview = lazy(() => import("@/views/overview"));
+const Appearance = lazy(() => import("@/views/appearance"));
+const Account = lazy(() => import("@/views/account"));
+const ProfileEditor = lazy(() => import("@/views/profile"));
+const PublicProfileScreen = lazy(() => import("@/views/profile").then(m=>({default:m.PublicProfileScreen})));
+const Friends = lazy(() => import("@/views/friends"));
+const Settings = lazy(() => import("@/views/settings"));
 const links = [
   { href: "/", route: "overview", label: en.overview },
   { href: "/appearance", route: "appearance", label: en.appearance },

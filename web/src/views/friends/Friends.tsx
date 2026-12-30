@@ -1,8 +1,8 @@
 import { createSignal, For, Show, Switch, Match, onMount, onCleanup } from "solid-js";
-import { Surface, Button, TextField, SelectField } from "../components/controls";
-import { identityRequest, issue } from "../auth";
-import { parsePeople, parseLists, parseRelationship, peoplePath } from "../connections";
-import type { Person, PeoplePage, FriendList, Relationship, Action } from "../connections";
+import { Surface, Button, TextField, SelectField } from "@/controls";
+import { identityRequest, issue } from "@/services/auth";
+import { parsePeople, parseLists, parseRelationship, peoplePath } from "@/services/connections";
+import type { Person, PeoplePage, FriendList, Relationship, Action } from "@/services/connections";
 
 const kinds=[["friends","Friends"],["incoming","Incoming requests"],["outgoing","Sent requests"],["followers","Followers"],["following","Following"],["recommendations","Suggestions"],["muted","Muted"],["blocked","Blocked"]] as const;
 type Kind=typeof kinds[number][0];

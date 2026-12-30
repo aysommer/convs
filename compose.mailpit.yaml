@@ -1,0 +1,4 @@
+services:
+  mail-test:
+    ports:
+      - "127.0.0.1:8825:8025"
