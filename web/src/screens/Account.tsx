@@ -164,7 +164,7 @@ function Security(props:{refresh:()=>void}) {
     <Show when={feedback()}>{message(feedback())}</Show>
     <Show when={codes().length>0} fallback={<>
       <Surface>
-        <h2>Active sessions</h2>
+        <h2 id="sessions">Active sessions</h2>
         <ul class="collection auth-list"><For each={sessions()}>{s=><li><div><strong>{s.current?"Current session":"Other session"}</strong><p>Last active: {date(s.last_seen_at)}</p><p>Expires: {date(s.expires_at)}</p></div><Button busy={busy()} onClick={()=>void remove("sessions/"+s.id,s.current)}>Sign out</Button></li>}</For></ul>
         <Button busy={busy()} onClick={()=>{if(confirm("Sign out of every session?"))void simple("sessions/logout-all",props.refresh);}}>Sign out everywhere</Button>
       </Surface>
