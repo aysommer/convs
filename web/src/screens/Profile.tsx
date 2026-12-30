@@ -1,8 +1,12 @@
-import { createSignal, createEffect, For, Show, onCleanup, onMount } from "solid-js";
+import { createSignal, createEffect, For, Show, onCleanup, onMount, lazy } from "solid-js";
 import { Button, Surface, TextField, SelectField } from "../components/controls";
 import { identityRequest, issue, record } from "../auth";
 import { profileFields, visibilityFields, interactions, audienceOptions, audienceLabel, parseOwnProfile, parsePublicProfile } from "../profile";
 import type { Audience, OwnProfile, PublicProfile, PreviewRole, Privacy } from "../profile";
+import { parseLists } from "../connections";
+import type { FriendList } from "../connections";
+const RelationshipControls=lazy(()=>import("./Friends").then(m=>({default:m.RelationshipControls})));
+const VisibleFriends=lazy(()=>import("./Friends").then(m=>({default:m.VisibleFriends})));
 
 export function ProfileCard(props:{profile:PublicProfile;compact?:boolean}) {
   const name=()=>props.profile.fields.display_name;
@@ -20,19 +24,21 @@ export function ProfileCard(props:{profile:PublicProfile;compact?:boolean}) {
     </Show>
   </Surface>;
 }
-export function PublicProfileScreen(props:{handle:string}) {
+export function PublicProfileScreen(props:{handle:string;account:string|undefined}) {
   const [profile,setProfile]=createSignal<PublicProfile>();
   const [state,setState]=createSignal<"loading"|"missing"|"failed"|"ready">("loading");
   const controller=new AbortController();
   onCleanup(()=>controller.abort());
-  onMount(async()=>{
+  async function load(){
+    setProfile(undefined);setState("loading");
     const r=await identityRequest("profiles/"+props.handle,"GET",undefined,controller.signal);
     if(controller.signal.aborted)return;
     const parsed=r.ok?parsePublicProfile(r.data):undefined;
     setProfile(parsed);setState(parsed?"ready":r.status===404?"missing":"failed");
-  });
+  }
+  onMount(()=>void load());
   return <div class="screen">
-    <Show when={profile()} fallback={<Surface><h1>{state()==="missing"?"Profile unavailable":state()==="failed"?"Could not load profile":"Loading profile"}</h1><p>{state()==="missing"?"This profile does not exist or is not visible to you.":state()==="failed"?"Try opening the page again.":"Please wait."}</p></Surface>}>{x=><ProfileCard profile={x()}/>}</Show>
+    <Show when={profile()} fallback={<Surface><h1>{state()==="missing"?"Profile unavailable":state()==="failed"?"Could not load profile":"Loading profile"}</h1><p>{state()==="missing"?"This profile does not exist or is not visible to you.":state()==="failed"?"Try opening the page again.":"Please wait."}</p></Surface>}>{x=><><ProfileCard profile={x()}/><Show when={props.account&&props.account!==x().id}><RelationshipControls id={x().id} changed={blocked=>{if(blocked){setProfile(undefined);location.assign("/friends#blocked");}else void load();}}/><VisibleFriends id={x().id}/></Show></>}</Show>
   </div>;
 }
 type Difference={label:string; mine:string; current:string};
@@ -42,8 +48,8 @@ function differences(mine:OwnProfile,current:OwnProfile,privacy:boolean):Differe
   if(privacy){
     add("Guest access",String(mine.privacy.guest_visible),String(current.privacy.guest_visible));
     add("Directory listing",String(mine.privacy.directory_visible),String(current.privacy.directory_visible));
-    for(const [key,label] of visibilityFields)add(label,audienceLabel(mine.privacy.audiences[key]),audienceLabel(current.privacy.audiences[key]));
-    for(const [key,label] of interactions)add(label,audienceLabel(mine.privacy.interactions[key]),audienceLabel(current.privacy.interactions[key]));
+    for(const [key,label] of visibilityFields)add(label,mine.privacy.list_rules["field:"+key]??audienceLabel(mine.privacy.audiences[key]),current.privacy.list_rules["field:"+key]??audienceLabel(current.privacy.audiences[key]));
+    for(const [key,label] of interactions)add(label,mine.privacy.list_rules["action:"+key]??audienceLabel(mine.privacy.interactions[key]),current.privacy.list_rules["action:"+key]??audienceLabel(current.privacy.interactions[key]));
   }else{
     add("Name",mine.display_name,current.display_name);add("Handle",mine.handle,current.handle);
     for(const [key,label] of profileFields)add(label,mine.fields[key],current.fields[key]);
@@ -65,6 +71,17 @@ export default function ProfileEditor(props:{section:"profile"|"privacy"}) {
   const [note,setNote]=createSignal("");
   const [error,setError]=createSignal(false);
   const [role,setRole]=createSignal<PreviewRole>("guest");
+  const [lists,setLists]=createSignal<FriendList[]>([]);
+  const [previewList,setPreviewList]=createSignal("");
+  const listsController=new AbortController();onCleanup(()=>listsController.abort());
+  function options(p:Privacy,key:string,action=false){
+    const rule=p.list_rules[(action?"action:":"field:")+key];
+    return [...audienceOptions.filter(x=>!action||x.value!=="public"),...lists().map(l=>({value:"list:"+l.id,label:l.name})),...(rule&&!lists().some(l=>l.id===rule)?[{value:"list:"+rule,label:"Unavailable list"}]:[])];
+  }
+  function selected(p:Privacy,key:string,action=false){const rule=p.list_rules[(action?"action:":"field:")+key];return rule?"list:"+rule:(action?p.interactions[key]:p.audiences[key])??"private";}
+  function chooseAudience(key:string,value:string,action=false){
+    editPrivacy(p=>{const rules={...p.list_rules};const rule=(action?"action:":"field:")+key;if(value.startsWith("list:"))rules[rule]=value.slice(5);else delete rules[rule];const base=value.startsWith("list:")?"private":value as Audience;return {...p,list_rules:rules,...(action?{interactions:{...p.interactions,[key]:base}}:{audiences:{...p.audiences,[key]:base}})};});
+  }
   const [preview,setPreview]=createSignal<{current?:PublicProfile;after?:PublicProfile}>();
   let request:AbortController|undefined;
   const privacy=()=>props.section==="privacy";
@@ -80,8 +97,8 @@ export default function ProfileEditor(props:{section:"profile"|"privacy"}) {
     if(next)reset(next);else{setDraft(undefined);notify("Could not load your profile. Try again.",true);}
     setBusy(false);
   }
-  onMount(()=>void load());
-  createEffect(()=>{role();setPreview(undefined);});
+  onMount(()=>{void load();if(privacy())void identityRequest("me/friend-lists","GET",undefined,listsController.signal).then(r=>{if(!listsController.signal.aborted&&r.ok)setLists(parseLists(r.data)??[]);});});
+  createEffect(()=>{role();previewList();setPreview(undefined);});
   function edit(update:(d:OwnProfile)=>OwnProfile){setDraft(d=>d?update(d):d);setPreview(undefined);notify("");}
   function editPrivacy(update:(p:Privacy)=>Privacy){edit(d=>({...d,privacy:update(d.privacy)}));}
   async function save(){
@@ -104,7 +121,7 @@ export default function ProfileEditor(props:{section:"profile"|"privacy"}) {
   async function previewDraft(){
     const d=draft();if(!d||busy())return;
     const c=new AbortController();request?.abort();request=c;setBusy(true);notify("");setPreview(undefined);
-    const r=await identityRequest("me/privacy/preview","POST",{role:role(),privacy:d.privacy},c.signal);
+    const r=await identityRequest("me/privacy/preview","POST",{role:role(),privacy:d.privacy,...(role()==="friend"&&previewList()?{list:previewList()}:{})},c.signal);
     if(c.signal.aborted)return;
     if(r.ok){const x=record(r.data);const current=parsePublicProfile(x.current),after=parsePublicProfile(x.profile);setPreview({...current&&{current},...after&&{after}});}
     else notify(issue(r.status),true);
@@ -125,9 +142,9 @@ export default function ProfileEditor(props:{section:"profile"|"privacy"}) {
                 <label class="check-row"><input class="checkbox" type="checkbox" checked={d().privacy.directory_visible} onChange={e=>editPrivacy(p=>({...p,directory_visible:e.currentTarget.checked}))}/>Allow my profile to appear in the directory</label>
                 <p class="muted">Directory listing does not grant guest access. Individual field controls still apply.</p>
               </Surface>
-              <Surface><h2>Who can see</h2><div class="privacy-grid"><For each={visibilityFields}>{([key,label])=><SelectField label={label} options={audienceOptions} value={d().privacy.audiences[key]??"private"} onChange={value=>editPrivacy(p=>({...p,audiences:{...p.audiences,[key]:value as Audience}}))}/>}</For></div></Surface>
-              <Surface><h2>Interactions</h2><div class="privacy-grid"><For each={interactions}>{([key,label])=><SelectField label={label} options={audienceOptions.filter(x=>x.value!=="public")} value={d().privacy.interactions[key]??"private"} onChange={value=>editPrivacy(p=>({...p,interactions:{...p.interactions,[key]:value as Audience}}))}/>}</For></div><p class="muted">Friend-based access, collections and interactions will apply when those features are available. Custom lists are not available yet.</p></Surface>
-              <Surface><h2>Preview access</h2><SelectField label="View as" value={role()} options={[{value:"guest",label:"Guest"},{value:"member",label:"Signed-in member"},{value:"friend",label:"Friend (simulation)"}]} onChange={v=>setRole(v as PreviewRole)}/><Button onClick={()=>void previewDraft()} busy={busy()}>Compare visibility</Button>
+              <Surface><h2>Who can see</h2><div class="privacy-grid"><For each={visibilityFields}>{([key,label])=><SelectField label={label} options={options(d().privacy,key)} value={selected(d().privacy,key)} onChange={value=>chooseAudience(key,value)}/>}</For></div></Surface>
+              <Surface><h2>Interactions</h2><div class="privacy-grid"><For each={interactions}>{([key,label])=><SelectField label={label} options={options(d().privacy,key,true)} value={selected(d().privacy,key,true)} onChange={value=>chooseAudience(key,value,true)}/>}</For></div><p class="muted">Friend and list rules apply to profile fields and friends. Collection and interaction services will enforce their rules when enabled. Manage lists in Connections.</p></Surface>
+              <Surface><h2>Preview access</h2><SelectField label="View as" value={role()} options={[{value:"guest",label:"Guest"},{value:"member",label:"Signed-in member"},{value:"friend",label:"Friend (simulation)"}]} onChange={v=>setRole(v as PreviewRole)}/><Show when={role()==="friend"&&lists().length}><SelectField label="Simulate list membership" value={previewList()} options={[{value:"",label:"No selected list"},...lists().map(l=>({value:l.id,label:l.name}))]} onChange={setPreviewList}/></Show><Button onClick={()=>void previewDraft()} busy={busy()}>Compare visibility</Button>
                 <Show when={preview()}>{p=><div class="preview-grid"><section><h3>Saved profile</h3><Show when={p().current} fallback={<p>Profile unavailable to this audience.</p>}>{x=><ProfileCard profile={x()} compact/>}</Show></section><section><h3>With your changes</h3><Show when={p().after} fallback={<p>Profile unavailable to this audience.</p>}>{x=><ProfileCard profile={x()} compact/>}</Show></section></div>}</Show>
               </Surface>
             </>}>
