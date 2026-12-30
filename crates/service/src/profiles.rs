@@ -39,6 +39,8 @@ pub fn reserved_handle(handle: &str) -> bool {
             | "settings"
             | "profile"
             | "profiles"
+            | "friends"
+            | "connections"
             | "me"
             | "system"
             | "moderator"
@@ -157,6 +159,8 @@ struct Privacy {
     directory_visible: bool,
     audiences: BTreeMap<String, Audience>,
     interactions: BTreeMap<String, Audience>,
+    #[serde(default)]
+    list_rules: BTreeMap<String, Uuid>,
 }
 impl Privacy {
     fn validate(&self) -> Result<()> {
@@ -168,6 +172,45 @@ impl Privacy {
             .any(|(key, value)| !ACTION_NAMES.contains(&key.as_str()) || *value == Audience::Public)
         {
             return Err(Code::InvalidValue);
+        }
+        for key in self.list_rules.keys() {
+            let valid = if let Some(field) = key.strip_prefix("field:") {
+                (FIELD_NAMES.contains(&field) || COLLECTION_NAMES.contains(&field))
+                    && self
+                        .audiences
+                        .get(field)
+                        .is_none_or(|a| *a == Audience::Private)
+            } else if let Some(action) = key.strip_prefix("action:") {
+                ACTION_NAMES.contains(&action)
+                    && self
+                        .interactions
+                        .get(action)
+                        .is_none_or(|a| *a == Audience::Private)
+            } else {
+                false
+            };
+            if !valid {
+                return Err(Code::InvalidValue);
+            }
+        }
+        Ok(())
+    }
+    async fn validate_lists(&self, tx: &mut Tx, owner: Uuid) -> Result<()> {
+        self.validate()?;
+        let ids: Vec<Uuid> = self.list_rules.values().copied().collect();
+        if !ids.is_empty() {
+            let count: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM convs.friend_lists WHERE owner_id=$1 AND id=ANY($2)",
+            )
+            .bind(owner)
+            .bind(&ids)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db)?;
+            let unique: std::collections::BTreeSet<_> = ids.iter().collect();
+            if count as usize != unique.len() {
+                return Err(Code::InvalidValue);
+            }
         }
         Ok(())
     }
@@ -199,17 +242,26 @@ struct Stored {
     revision: i64,
     settings: sqlx::types::Json<Preferences>,
     settings_revision: i64,
+    list_rules: sqlx::types::Json<BTreeMap<String, Uuid>>,
+    friend: bool,
+    member_rule_keys: Vec<String>,
 }
 impl Stored {
     fn owner(&self) -> Value {
-        json!({"id":self.id,"handle":self.handle,"display_name":self.display_name,"fields":self.fields.0,"revision":self.revision,"privacy":{"guest_visible":self.guest_visible,"directory_visible":self.directory_visible,"audiences":self.audiences.0,"interactions":self.interactions.0}})
+        json!({"id":self.id,"handle":self.handle,"display_name":self.display_name,"fields":self.fields.0,"revision":self.revision,"privacy":{"guest_visible":self.guest_visible,"directory_visible":self.directory_visible,"audiences":self.audiences.0,"interactions":self.interactions.0,"list_rules":self.list_rules.0}})
     }
     fn project(&self, role: Role) -> Option<Value> {
         if role == Role::Guest && !self.guest_visible {
             return None;
         }
-        let allowed =
-            |key: &str| visible(*self.audiences.get(key).unwrap_or(&Audience::Private), role);
+        let allowed = |key: &str| {
+            let list_key = format!("field:{key}");
+            if role != Role::Owner && self.list_rules.contains_key(&list_key) {
+                role == Role::Friend && self.member_rule_keys.contains(&list_key)
+            } else {
+                visible(*self.audiences.get(key).unwrap_or(&Audience::Private), role)
+            }
+        };
         let mut projected = serde_json::Map::new();
         if allowed("display_name") {
             projected.insert("display_name".into(), json!(self.display_name));
@@ -223,8 +275,8 @@ impl Stored {
         Some(json!({"id":self.id,"handle":self.handle,"fields":projected}))
     }
 }
-const BY_ID: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision FROM convs.accounts a JOIN convs.profiles p ON p.account_id=a.id WHERE a.id=$1 AND a.verified_at IS NOT NULL";
-const BY_HANDLE: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision FROM convs.profile_handles h JOIN convs.accounts a ON a.id=h.account_id JOIN convs.profiles p ON p.account_id=a.id WHERE h.handle=$1 AND a.verified_at IS NOT NULL AND ($2 OR p.guest_visible)";
+const BY_ID: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision,p.list_rules,false AS friend,ARRAY[]::text[] AS member_rule_keys FROM convs.accounts a JOIN convs.profiles p ON p.account_id=a.id WHERE a.id=$1 AND a.verified_at IS NOT NULL";
+const BY_HANDLE: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision,p.list_rules,convs.are_friends(a.id,$2::uuid) AS friend,ARRAY(SELECT key FROM jsonb_each_text(p.list_rules) WHERE convs.in_friend_list(a.id,$2::uuid,value)) AS member_rule_keys FROM convs.profile_handles h JOIN convs.accounts a ON a.id=h.account_id JOIN convs.profiles p ON p.account_id=a.id WHERE h.handle=$1 AND a.verified_at IS NOT NULL AND ($2::uuid IS NOT NULL OR p.guest_visible) AND ($2 IS NULL OR NOT convs.is_blocked(a.id,$2))";
 async fn own(tx: &mut Tx, viewer: Viewer) -> Result<Stored> {
     let (id, _) = identity::member(viewer)?;
     sqlx::query_as(BY_ID)
@@ -245,13 +297,15 @@ async fn public(
             let handle = identity::handle(&handle).map_err(|_| Code::NotFound)?;
             let stored: Stored = sqlx::query_as(BY_HANDLE)
                 .bind(handle)
-                .bind(viewer.account().is_some())
+                .bind(viewer.account().map(|a| a.as_uuid()))
                 .fetch_optional(state.db.pool())
                 .await
                 .map_err(db)?
                 .ok_or(Code::NotFound)?;
             let role = if viewer.account().is_some_and(|a| a.as_uuid() == stored.id) {
                 Role::Owner
+            } else if stored.friend {
+                Role::Friend
             } else if viewer.account().is_some() {
                 Role::Member
             } else {
@@ -311,6 +365,7 @@ struct UpdateSettings {
 struct Preview {
     role: Role,
     privacy: Option<Privacy>,
+    list: Option<Uuid>,
 }
 fn parse<T: for<'a> Deserialize<'a>>(value: Value) -> Result<T> {
     serde_json::from_value(value).map_err(|_| Code::InvalidValue)
@@ -369,8 +424,8 @@ async fn privacy_update(tx: &mut Tx, viewer: Viewer, input: UpdatePrivacy) -> Re
     if stored.revision != input.revision {
         return Err(Code::Conflict);
     }
-    input.privacy.validate()?;
-    sqlx::query("UPDATE convs.profiles SET audiences=$2,interactions=$3,guest_visible=$4,directory_visible=$5,revision=revision+1 WHERE account_id=$1 AND revision=$6").bind(stored.id).bind(sqlx::types::Json(input.privacy.audiences)).bind(sqlx::types::Json(input.privacy.interactions)).bind(input.privacy.guest_visible).bind(input.privacy.directory_visible).bind(input.revision).execute(&mut **tx).await.map_err(db)?;
+    input.privacy.validate_lists(tx, stored.id).await?;
+    sqlx::query("UPDATE convs.profiles SET audiences=$2,interactions=$3,guest_visible=$4,directory_visible=$5,revision=revision+1,list_rules=$7 WHERE account_id=$1 AND revision=$6").bind(stored.id).bind(sqlx::types::Json(input.privacy.audiences)).bind(sqlx::types::Json(input.privacy.interactions)).bind(input.privacy.guest_visible).bind(input.privacy.directory_visible).bind(input.revision).bind(sqlx::types::Json(input.privacy.list_rules)).execute(&mut **tx).await.map_err(db)?;
     sqlx::query("UPDATE convs.accounts SET policy_revision=policy_revision+1 WHERE id=$1")
         .bind(stored.id)
         .execute(&mut **tx)
@@ -409,13 +464,21 @@ async fn mutate(
                         return Err(Code::InvalidValue);
                     }
                     let mut stored = own(&mut tx, viewer).await?;
+                    if let Some(list)=preview.list {
+                        if preview.role!=Role::Friend{return Err(Code::InvalidValue);}
+                        let exists:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM convs.friend_lists WHERE owner_id=$1 AND id=$2)").bind(stored.id).bind(list).fetch_one(&mut *tx).await.map_err(db)?;
+                        if !exists{return Err(Code::InvalidValue);}
+                    }
+                    stored.member_rule_keys=stored.list_rules.0.iter().filter(|(_,id)|Some(**id)==preview.list).map(|(key,_)|key.clone()).collect();
                     let current = stored.project(preview.role);
                     if let Some(privacy) = preview.privacy {
-                        privacy.validate()?;
+                        privacy.validate_lists(&mut tx,stored.id).await?;
                         stored.guest_visible = privacy.guest_visible;
                         stored.directory_visible = privacy.directory_visible;
                         stored.audiences = sqlx::types::Json(privacy.audiences);
                         stored.interactions = sqlx::types::Json(privacy.interactions);
+                        stored.list_rules = sqlx::types::Json(privacy.list_rules);
+                        stored.member_rule_keys=stored.list_rules.0.iter().filter(|(_,id)|Some(**id)==preview.list).map(|(key,_)|key.clone()).collect();
                     }
                     json!({"current":current,"profile":stored.project(preview.role)})
                 }
