@@ -7,4 +7,5 @@ pub mod identity_crypto;
 pub mod identity_mail;
 pub mod jobs;
 pub mod policy;
+pub mod profiles;
 pub mod request;
