@@ -1,12 +1,3 @@
-.account-card p {
-  margin: 8px 0 0;
-  color: var(--ink-muted);
-}
-.account-card {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
 .shortcuts a {
   display: flex;
   align-items: center;
@@ -25,14 +16,7 @@ main:has(> .home) {
   gap: var(--column-gap);
   align-items: start;
 }
-.overview-flow {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 16px;
-}
 .overview-summary,
-.home .status-card,
 .shortcuts {
   background: var(--color-base-100);
   border-radius: 16px;
@@ -43,12 +27,6 @@ main:has(> .home) {
   gap: 16px;
   align-content: space-between;
   min-height: 167px;
-}
-.home .account-action {
-  margin: 0;
-  width: 100%;
-  justify-content: center;
-  height: 48px;
 }
 .shortcuts {
   padding: 12px;
@@ -69,23 +47,6 @@ main:has(> .home) {
 }
 .shortcuts svg {
   color: var(--ink-muted);
-}
-.status-card .feedback,
-.account-card {
-  display: flex;
-  flex-flow: row wrap;
-  align-items: center;
-  gap: 8px 20px;
-  border-block-start: 1px solid var(--line);
-  padding: 16px 4px;
-}
-.home .account-card {
-  margin-top: 0;
-  border-bottom: 1px solid var(--line);
-}
-.home .feedback p,
-.account-card p {
-  margin: 0;
 }
 @media (min-width: 880px) {
   .screen.home {
@@ -115,8 +76,7 @@ main:has(> .home) {
   }
 }
 @media (max-width: 767px) {
-  .overview-summary,
-  .home .status-card {
+  .overview-summary {
     padding: 18px 14px;
     min-height: 0;
   }

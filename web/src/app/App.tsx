@@ -11,8 +11,6 @@ import {
   Show,
 } from "solid-js";
 import type { JSX } from "solid-js";
-import { checkHealth } from "@/services/health";
-import type { HealthState } from "@/services/health";
 import { AccountScope, fetchViewer, scopeKey } from "@/services/account";
 import type { Viewer } from "@/services/account";
 import {
@@ -28,7 +26,10 @@ import { parseSettings, profileHandle } from "@/services/profile";
 import { Skeleton } from "./Skeleton";
 import { Surface } from "@/controls/surface";
 import { en } from "@/i18n";
-import { Workspace } from "./Workspace";
+const Workspace = lazy(() =>
+  import("./Workspace").then((m) => ({ default: m.Workspace })),
+);
+const Guest = lazy(() => import("@/views/account/Guest"));
 const Feedback = lazy(() =>
   import("@/controls/feedback").then((m) => ({ default: m.Feedback })),
 );
@@ -44,7 +45,6 @@ const Settings = lazy(() => import("@/views/settings"));
 export default function App(): JSX.Element {
   const [path, setPath] = createSignal(location.pathname);
   const route = (): Route => routeFor(path());
-  const [status, setStatus] = createSignal<HealthState>("loading");
   const [viewer, setViewer] = createSignal<Viewer>();
   const [viewerLoading, setViewerLoading] = createSignal(true);
   const [theme, setTheme] = createSignal<ThemePreference>(
@@ -59,6 +59,11 @@ export default function App(): JSX.Element {
   let active: AbortController | undefined;
   let main!: HTMLElement;
   let lastAccount: string | undefined;
+  /** The session identifier is valid only after the viewer check. */
+  const session = (): string => {
+    const current = viewer();
+    return current?.kind === "member" ? current.scope : "";
+  };
   const account = (): string | undefined => {
     const current = viewer();
     return current?.kind === "member" ? current.account : undefined;
@@ -66,12 +71,7 @@ export default function App(): JSX.Element {
   /** Writes the current preferences with a revision guard before caching the choice. */
   async function updateTheme(value: ThemePreference): Promise<void> {
     const current = viewer();
-    if (!current || themeBusy()) return;
-    if (current.kind === "anonymous") {
-      setTheme(value);
-      saveTheme(browserStorage(), value);
-      return;
-    }
+    if (current?.kind !== "member" || themeBusy()) return;
     const task = scope.begin();
     if (!task) return;
     setThemeBusy(true);
@@ -139,52 +139,51 @@ export default function App(): JSX.Element {
     scope.invalidate();
     setThemeBusy(false);
     setThemeError("");
-    setViewer(undefined);
     setViewerLoading(true);
+    setViewer(undefined);
     syncTheme();
-    setStatus("loading");
+
     const signal = AbortSignal.any([
       controller.signal,
       AbortSignal.timeout(4000),
     ]);
-    const health = checkHealth(signal).then((result) => {
-      if (active === controller && !controller.signal.aborted)
-        setStatus(result);
-    });
-    const identity = fetchViewer(signal).then(async (result) => {
+    const result = await fetchViewer(signal);
+    if (active !== controller || controller.signal.aborted) return;
+    const access = ["/login", "/register"].includes(location.pathname);
+    if (result?.kind === "anonymous" && !access)
+      history.replaceState(null, "", "/login");
+    if (result?.kind === "member" && access)
+      history.replaceState(null, "", "/");
+    setPath(location.pathname);
+    scope.switchTo(scopeKey(result));
+    setViewer(result);
+    syncTheme();
+    if (result?.kind === "member") {
+      setThemeBusy(true);
+      const r = await identityRequest("me/settings", "GET", undefined, signal);
       if (active !== controller || controller.signal.aborted) return;
-      scope.switchTo(scopeKey(result));
-      setViewer(result);
-      syncTheme();
-      if (result?.kind === "member") {
-        setThemeBusy(true);
-        const r = await identityRequest(
-          "me/settings",
-          "GET",
-          undefined,
-          signal,
-        );
-        if (active !== controller || controller.signal.aborted) return;
-        const settings = r.ok ? parseSettings(r.data) : undefined;
-        if (settings) {
-          setTheme(settings.preferences.theme);
-          saveTheme(
-            browserStorage(),
-            settings.preferences.theme,
-            result.account,
-          );
-        } else setThemeError("Could not load account preferences.");
+      if (r.status === 401) {
+        setViewer(undefined);
+        scope.invalidate();
+        syncTheme();
         setThemeBusy(false);
+        setViewerLoading(false);
+        return;
       }
-      setViewerLoading(false);
-    });
-    await Promise.all([health, identity]);
+      const settings = r.ok ? parseSettings(r.data) : undefined;
+      if (settings) {
+        setTheme(settings.preferences.theme);
+        saveTheme(browserStorage(), settings.preferences.theme, result.account);
+      } else setThemeError("Could not load account preferences.");
+      setThemeBusy(false);
+    }
+    setViewerLoading(false);
   }
   /** Updates history and moves focus to the main content. */
   function changeRoute(path: string): void {
     if (location.pathname !== path) history.pushState(null, "", path);
     setPath(path);
-    requestAnimationFrame(() => main.focus());
+    requestAnimationFrame(() => main?.focus());
   }
   /** Intercepts only unmodified primary clicks. */
   function navigate(event: MouseEvent, path: string): void {
@@ -205,11 +204,10 @@ export default function App(): JSX.Element {
     update();
     media.addEventListener("change", update);
     const pop = () => {
-      setPath(location.pathname);
-      requestAnimationFrame(() => main.focus());
-      void refresh();
+      void refresh().then(() => requestAnimationFrame(() => main?.focus()));
     };
     const visibility = () => {
+      if (viewer()?.kind === "anonymous") return;
       if (document.visibilityState === "hidden") {
         active?.abort();
         scope.invalidate();
@@ -226,6 +224,10 @@ export default function App(): JSX.Element {
       setViewer(undefined);
       syncTheme();
     };
+    const expired = (): void => {
+      if (account() && !viewerLoading()) void refresh();
+    };
+    addEventListener("convs:expired", expired);
     addEventListener("popstate", pop);
     document.addEventListener("visibilitychange", visibility);
     addEventListener("pageshow", restored);
@@ -244,6 +246,7 @@ export default function App(): JSX.Element {
       active?.abort();
       scope.invalidate();
       media.removeEventListener("change", update);
+      removeEventListener("convs:expired", expired);
       removeEventListener("popstate", pop);
       document.removeEventListener("visibilitychange", visibility);
       removeEventListener("pageshow", restored);
@@ -251,165 +254,114 @@ export default function App(): JSX.Element {
     });
   });
   return (
-    <Workspace
-      viewer={viewer()}
-      loading={viewerLoading()}
-      route={route()}
-      navigate={navigate}
-      open={changeRoute}
+    <ErrorBoundary
+      fallback={
+        <main role="alert">
+          Page unavailable.{" "}
+          <button onClick={() => location.reload()}>Reload page</button>
+        </main>
+      }
     >
-      <main id="main-content" ref={main} tabindex="-1">
-        <ErrorBoundary
-          fallback={
-            <section role="alert">
-              <h1>Page unavailable</h1>
-              <p>Reload the page to try again.</p>
-              <button
-                type="button"
-                class="text-link"
-                onClick={() => location.reload()}
-              >
-                Reload page
-              </button>
-            </section>
-          }
-        >
-          <Suspense
-            fallback={
-              <Skeleton kind={route()} member={viewer()?.kind === "member"} />
-            }
-          >
-            <Switch
-              fallback={
-                <Surface>
-                  <Feedback
-                    kind="denied"
-                    title={en.missingTitle}
-                    description={en.missingDescription}
+      <Show
+        when={!viewerLoading() && account()}
+        fallback={
+          <main class="access-page">
+            <h1>{en.brand}</h1>
+            <Suspense fallback={<Skeleton kind="credentials" />}>
+              <Switch fallback={<Skeleton kind="credentials" />}>
+                <Match
+                  when={!viewerLoading() && viewer()?.kind === "anonymous"}
+                >
+                  <Guest refresh={() => void refresh()} />
+                </Match>
+                <Match when={!viewerLoading() && !viewer()}>
+                  <Surface>
+                    <p role="alert">{en.sessionUnavailable}</p>
+                    <button class="text-link" onClick={() => void refresh()}>
+                      Check again
+                    </button>
+                  </Surface>
+                </Match>
+              </Switch>
+            </Suspense>
+          </main>
+        }
+      >
+        <Suspense fallback={<Skeleton kind={route()} member />}>
+          <Workspace route={route()} navigate={navigate} open={changeRoute}>
+            <main id="main-content" ref={main} tabindex="-1">
+              <Suspense
+                fallback={
+                  <Skeleton
+                    kind={route()}
+                    member={viewer()?.kind === "member"}
                   />
-                  <a
-                    class="text-link"
-                    href="/"
-                    onClick={(event) => navigate(event, "/")}
-                  >
-                    {en.back}
-                  </a>
-                </Surface>
-              }
-            >
-              <Match when={route() === "overview"}>
-                <Overview
-                  navigate={navigate}
-                  status={status()}
-                  viewer={viewer()}
-                  viewerLoading={viewerLoading()}
-                  retry={() => void refresh()}
-                />
-              </Match>
-              <Match when={route() === "account"}>
-                <Account
-                  viewer={viewer()}
-                  loading={viewerLoading()}
-                  refresh={() => void refresh()}
-                />
-              </Match>
-              <Match
-                when={
-                  route() === "profile" ||
-                  route() === "privacy" ||
-                  route() === "settings"
                 }
               >
-                <Show
-                  when={viewer()?.kind === "member" && !viewerLoading()}
+                <Switch
                   fallback={
-                    viewerLoading() ? (
-                      <Skeleton kind={route()} />
-                    ) : (
-                      <Surface>
-                        <h1>Sign in to continue</h1>
-                        <a class="text-link" href="/account">
-                          Account
-                        </a>
-                      </Surface>
-                    )
+                    <Surface>
+                      <Feedback
+                        kind="denied"
+                        title={en.missingTitle}
+                        description={en.missingDescription}
+                      />
+                      <a
+                        class="text-link"
+                        href="/"
+                        onClick={(event) => navigate(event, "/")}
+                      >
+                        {en.back}
+                      </a>
+                    </Surface>
                   }
                 >
-                  <Show
-                    when={route() === "settings"}
-                    fallback={
-                      <Show when={route() as "profile" | "privacy"} keyed>
-                        {(section) =>
-                          section === "privacy" ? (
-                            <Privacy />
-                          ) : (
-                            <ProfileEditor />
-                          )
-                        }
-                      </Show>
-                    }
-                  >
-                    <Settings />
-                  </Show>
-                </Show>
-              </Match>
-              <Match when={route() === "friends"}>
-                <Show
-                  when={viewer()?.kind === "member" && !viewerLoading()}
-                  fallback={
-                    viewerLoading() ? (
-                      <Skeleton kind={route()} />
-                    ) : (
-                      <Surface>
-                        <h1>Sign in to continue</h1>
-                        <a href="/account">Account</a>
-                      </Surface>
-                    )
-                  }
-                >
-                  <Friends />
-                </Show>
-              </Match>
-              <Match when={route() === "public-profile"}>
-                <Show
-                  when={
-                    viewer() && !viewerLoading() && profileHandle(path())
-                      ? path() + ":" + (scopeKey(viewer()) ?? "guest")
-                      : undefined
-                  }
-                  keyed
-                  fallback={
-                    <Show
-                      when={!viewerLoading()}
-                      fallback={<Skeleton kind="public-profile" />}
-                    >
-                      <Surface>
-                        <p>{en.sessionUnavailable}</p>
-                      </Surface>
-                    </Show>
-                  }
-                >
-                  {(key) => (
-                    <PublicProfileScreen
-                      handle={profileHandle(key.split(":")[0] ?? "")!}
-                      account={account()}
+                  <Match when={route() === "overview"}>
+                    <Overview navigate={navigate} />
+                  </Match>
+                  <Match when={route() === "account"}>
+                    <Account refresh={() => void refresh()} />
+                  </Match>
+                  <Match when={route() === "profile"}>
+                    <ProfileEditor />
+                  </Match>
+                  <Match when={route() === "privacy"}>
+                    <Privacy />
+                  </Match>
+                  <Match when={route() === "settings"}>
+                    <Settings
+                      session={session()}
+                      refresh={() => void refresh()}
                     />
-                  )}
-                </Show>
-              </Match>
-              <Match when={route() === "appearance"}>
-                <Appearance
-                  theme={theme()}
-                  choose={(value) => void updateTheme(value)}
-                  busy={themeBusy() || viewerLoading() || !viewer()}
-                  error={themeError()}
-                  member={viewer()?.kind === "member"}
-                />
-              </Match>
-            </Switch>
-          </Suspense>
-        </ErrorBoundary>
-      </main>
-    </Workspace>
+                  </Match>
+                  <Match when={route() === "friends"}>
+                    <Friends />
+                  </Match>
+                  <Match when={route() === "public-profile"}>
+                    <Show when={profileHandle(path())} keyed>
+                      {(handle) => (
+                        <PublicProfileScreen
+                          handle={handle}
+                          account={account()}
+                        />
+                      )}
+                    </Show>
+                  </Match>
+                  <Match when={route() === "appearance"}>
+                    <Appearance
+                      theme={theme()}
+                      choose={(value) => void updateTheme(value)}
+                      busy={themeBusy() || viewerLoading() || !viewer()}
+                      error={themeError()}
+                      member={viewer()?.kind === "member"}
+                    />
+                  </Match>
+                </Switch>
+              </Suspense>
+            </main>
+          </Workspace>
+        </Suspense>
+      </Show>
+    </ErrorBoundary>
   );
 }

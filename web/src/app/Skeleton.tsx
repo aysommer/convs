@@ -4,7 +4,7 @@ import "./skeleton.css";
 
 /** Each row follows the corresponding control's height and width. */
 const layouts = {
-  overview: ["summary", "action", "service"],
+  overview: ["summary"],
   appearance: ["title", "description", "legend", "choices"],
   account: ["title", "tabs", "legend", "field", "field", "button"],
   security: ["title", "legend", "person", "button", "legend", "field", "field"],
@@ -13,7 +13,6 @@ const layouts = {
   profile: [
     "title",
     "description",
-    "tabs",
     "legend",
     "field",
     "field",
@@ -24,7 +23,6 @@ const layouts = {
   privacy: [
     "title",
     "description",
-    "tabs",
     "legend",
     "toggle",
     "toggle",
@@ -45,7 +43,6 @@ const layouts = {
   settings: [
     "title",
     "legend",
-    "link",
     "link",
     "link",
     "link",
@@ -104,10 +101,6 @@ export function Skeleton(props: {
         <div class="placeholder-links" aria-hidden="true">
           <div />
           <div />
-          <Show when={props.member}>
-            <div />
-            <div />
-          </Show>
         </div>
       </Show>
     </div>

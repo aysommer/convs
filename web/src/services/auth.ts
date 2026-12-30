@@ -23,6 +23,14 @@ export async function identityRequest(
         ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
         : AbortSignal.timeout(15000),
     });
+    // A protected read can uncover a revoked session before the next poll.
+    if (
+      response.status === 401 &&
+      method === "GET" &&
+      path !== "registration" &&
+      !signal?.aborted
+    )
+      window.dispatchEvent(new Event("convs:expired"));
     let data: unknown;
     if (response.status !== 204) data = await response.json();
     return { ok: response.ok, status: response.status, data };

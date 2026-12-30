@@ -17,9 +17,6 @@
   font-size: 0.875rem;
   color: var(--ink-muted);
 }
-.settings-links > div {
-  opacity: 0.72;
-}
 .settings-links a:hover {
   background: var(--hover);
 }

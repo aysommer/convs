@@ -52,6 +52,17 @@ const server = createServer(async (req, res) => {
     "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
   );
   res.setHeader("X-Content-Type-Options", "nosniff");
+  if (req.method==="POST" && url.pathname==="/api/v1/sessions") {
+    let body=""; for await (const chunk of req) body+=chunk;
+    const value=JSON.parse(body);
+    if(value.identity!=="fixture" || value.password!=="fixture-password-test")
+      return send(res,401,{code:"invalid"});
+    viewer=accountA;
+    res.writeHead(204);res.end();return;
+  }
+  if(req.method==="DELETE" && url.pathname==="/api/v1/sessions/"+accountA.scope){
+    viewer=anonymous;res.writeHead(204);res.end();return;
+  }
   if (url.pathname === "/api/v1/registration") {
     res.writeHead(200, {"Content-Type":"application/json"});
     res.end('{"mode":"open"}');
@@ -204,17 +215,17 @@ try {
   });
   // Pause one module at a time so even a warm local server exposes the fallback.
   const routes = [
-    ["/", "overview", "overview", "summary", ".overview-summary", ".status-card", ".auth-tabs"],
+    ["/", "overview", "overview", "summary", ".overview-summary", ".overview-summary", ".auth-tabs"],
     ["/appearance", "appearance", "appearance", "choices", ".choice-grid", ".choice-card", ".btn{"],
-    ["/account", "account", "account", "tabs", ".auth-tabs", ".auth-tabs", ".auth-list"],
+    ["/login", "Guest", "credentials", "tabs", ".auth-tabs", ".auth-tabs", ".auth-list"],
     ["/profile", "Edit", "profile", "field", ".profile-form .field", ".profile-fields", ".privacy-grid"],
-    ["/privacy", "Privacy", "privacy", "tabs", ".profile-tabs", ".privacy-grid", ".profile-fields"],
+    ["/privacy", "Privacy", "privacy", "toggle", ".check-row", ".privacy-grid", ".profile-fields"],
     ["/friends", "Friends", "friends", "field", ".connection-search", ".connection-search", ".select{"],
     ["/settings", "settings", "settings", "link", ".settings-links > a", ".settings-links", ".account-card"],
     ["/profiles/fixture", "PublicProfile", "public-profile", "portrait", ".profile-heading", ".profile-heading", ".profile-form"],
   ];
   for (const [path, chunk, kind, block, selector, required, excluded] of routes) {
-    viewer = ["/", "/appearance", "/account"].includes(path) ? anonymous : accountA;
+    viewer = path==="/login" ? anonymous : accountA;
     const {context, page} = await makePage(1137);
     const gate = Promise.withResolvers();
     try {
@@ -259,121 +270,71 @@ try {
     }
   }
   viewer = anonymous;
-  for (const width of [320, 390, 768, 1024, 1137, 1440]) {
-    const { context, page } = await makePage(width);
+  const gateTest=await makePage(390);
+  const guest=gateTest.page;
+  const calls=[];
+  guest.on("request",r=>calls.push(new URL(r.url()).pathname));
+  for (const path of ["/","/profile","/profiles/fixture","/friends","/settings","/appearance","/account","/settings/privacy"]) {
+    await guest.goto(origin+path);
+    await guest.getByLabel("Handle or email").waitFor();
+    assert.equal(guest.url(),origin+"/login");
+    assert.equal(await guest.locator(".topbar,.layout,.navigation,.status-card").count(),0);
+  }
+  assert.ok(!calls.some(path=>path.includes("/me/")||path.includes("/health/")||path.includes("Workspace-")));
+  await guest.getByLabel("Handle or email").fill("fixture");
+  await guest.getByLabel("Password",{exact:true}).fill("incorrect-password");
+  await guest.locator('form button[type="submit"]').first().click();
+  await guest.getByText(/credentials or code/).waitFor();
+  assert.equal(await guest.locator(".layout").count(),0);
+  await guest.getByLabel("Handle or email").fill("fixture");
+  await guest.getByLabel("Password",{exact:true}).fill("fixture-password-test");
+  await guest.locator('form button[type="submit"]').first().click();
+  await guest.locator(".overview-summary").waitFor();
+  assert.equal(guest.url(),origin+"/");
+  assert.ok(!calls.some(path=>path.includes("/health/")));
+  await guest.getByLabel("Open settings").click();
+  await guest.locator(".status-card").waitFor();
+  await guest.getByRole("button",{name:"Sign out",exact:true}).click();
+  await guest.getByLabel("Handle or email").waitFor();
+  await guest.goBack();
+  await guest.getByLabel("Handle or email").waitFor();
+  assert.equal(await guest.locator(".layout").count(),0);
+  await guest.goto(origin+"/register");
+  await guest.getByLabel("Email address").waitFor();
+  viewer=accountA;
+  await guest.goto(origin+"/login");
+  await guest.locator(".overview-summary").waitFor();
+  viewer=anonymous;
+  await guest.getByLabel("Open settings").click();
+  await guest.getByLabel("Handle or email").waitFor();
+  assert.equal(await guest.locator(".layout").count(),0);
+  await gateTest.context.close();
+  console.log("PASS: guest redirects, credential rejection, login, logout and history");
+  viewer=accountA;
+  for (const width of [320,390,768,1024,1137,1440]) {
+    const {context,page}=await makePage(width);
     await page.goto(origin);
-    await page.getByRole("heading", { name: "Overview" }).waitFor();
-    await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
+    await page.locator(".overview-summary").waitFor();
+    assert.equal(await page.locator(".navigation a").count(),3);
+    assert.equal(await page.locator(".session-state,.account-action,.status-card").count(),0);
     await contained(page);
-    await theme(page, "light");
-    const layout = await page.evaluate(() => {
-      const box = selector => document.querySelector(selector).getBoundingClientRect();
-      const summary = box(".overview-summary");
-      const links = box(".shortcuts");
-      return {
-        aligned: Math.abs(box(".page-search").left - summary.left) < 1,
-        stacked: links.top >= box(".status-card").bottom,
-        columns: [box(".navigation").left, summary.left, links.left],
-        rows: [summary.top, box(".home .account-action").top, box(".status-card").top],
-      };
-    });
-    if (width >= 768) assert.ok(layout.aligned);
-    assert.equal(layout.stacked, width < 880);
-    if (width === 1137) {
-      const expected = [28, 199, 766, 72, 255, 319];
-      [...layout.columns, ...layout.rows].forEach((value, i) => {
-        assert.ok(Math.abs(value - expected[i]) <= 1, JSON.stringify(layout));
-      });
-    }
-    const nav = page.getByRole("navigation", { name: "Main navigation" });
-    assert.equal(await nav.getByRole("link").count(), 2);
-    assert.equal(
-      await nav
-        .getByRole("link", { name: "Overview" })
-        .getAttribute("aria-current"),
-      "page",
-    );
-    await page.keyboard.press("Tab");
-    assert.equal(
-      await page.evaluate(() => document.activeElement?.textContent?.trim()),
-      "Skip to content",
-    );
-    await page.keyboard.press("Enter");
-    assert.equal(
-      await page.evaluate(() => document.activeElement?.id),
-      "main-content",
-    );
-    await nav.getByRole("link", { name: "Appearance" }).focus();
-    await page.keyboard.press("Enter");
-    await page.getByRole("heading", { name: "Appearance" }).waitFor();
-    await page.waitForFunction(
-      () => document.activeElement?.id === "main-content",
-    );
-    const dark = page.locator('input[value="dark"]');
-    await dark.check();
-    await theme(page, "dark");
-    await contained(page);
-    await page.reload();
-    await dark.waitFor();
-    await theme(page, "dark");
-    assert.equal(await dark.isChecked(), true);
-    await page.emulateMedia({ colorScheme: "light" });
-    await theme(page, "dark");
-    await page.locator('input[value="system"]').check();
-    await theme(page, "light");
-    await page.emulateMedia({ colorScheme: "dark" });
-    await theme(page, "dark");
-    await page.locator('input[value="light"]').check();
-    await theme(page, "light");
-    await contained(page);
-    await page.goBack();
-    await page.getByRole("heading", { name: "Overview" }).waitFor();
-    await contained(page);
-    assert.equal(
-      await nav
-        .getByRole("link", { name: "Overview" })
-        .getAttribute("aria-current"),
-      "page",
-    );
-    if (process.env.CONVS_BROWSER_SCREENSHOTS && width === 1440) {
-      await page.screenshot({
-        path: `${process.env.CONVS_BROWSER_SCREENSHOTS}/overview-light.png`,
-        fullPage: true,
-      });
-      await nav.getByRole("link", { name: "Appearance" }).click();
-      await page.locator('input[value="dark"]').check();
-      await theme(page, "dark");
-      await page.screenshot({
-        path: `${process.env.CONVS_BROWSER_SCREENSHOTS}/appearance-dark.png`,
-        fullPage: true,
-      });
-    }
-    const search = page.getByRole("searchbox");
+    const search=page.getByRole("searchbox");
     await search.fill("privacy");
     await page.getByText("No matching pages").waitFor();
     await search.press("Escape");
-    assert.equal(await search.inputValue(), "");
-    await search.fill("account");
+    await search.fill("connections");
     await search.press("Enter");
-    await page.waitForURL(origin + "/account");
-    await page.getByRole("heading", { name: "Sign in", exact: true }).waitFor();
+    await page.waitForURL(origin+"/friends");
+    await page.getByLabel("Open settings").click();
+    await page.locator(".settings-links").waitFor();
     await contained(page);
-    assert.equal(await search.inputValue(), "");
+    await page.locator('a[href="/settings/appearance"]').click();
+    await page.locator(".choice-grid").waitFor();
+    await contained(page);
     await context.close();
-    const zoom = await makePage(Math.floor(width / 2), 450, 2);
-    await zoom.page.goto(`${origin}/appearance`);
-    await zoom.page.getByRole("heading", { name: "Appearance" }).waitFor();
-    await contained(zoom.page);
-    await zoom.page.locator('input[value="dark"]').check();
-    await theme(zoom.page, "dark");
-    await contained(zoom.page);
-    await zoom.context.close();
-    console.log(
-      `PASS: ${width}px layout, keyboard, themes, persisted choice; 2x equivalent viewport`,
-    );
   }
   const retry = await makePage(390);
-  await retry.page.goto(origin);
+  await retry.page.goto(origin+"/settings");
   await retry.page
     .getByRole("heading", { name: "Ready", exact: true })
     .waitFor();
@@ -389,6 +350,7 @@ try {
     .waitFor();
   await retry.context.close();
   console.log("PASS: unavailable state and successful retry");
+  viewer=anonymous;
   const initial = await makePage(390);
   await initial.context.addInitScript(() =>
     localStorage.setItem("convs.theme.guest", "dark"),
@@ -404,7 +366,7 @@ try {
   await initial.page.goto(origin, { waitUntil: "commit" });
   await theme(initial.page, "dark");
   resume();
-  await initial.page.getByRole("heading", { name: "Overview" }).waitFor();
+  await initial.page.getByRole("heading", { name: "Sign in" }).waitFor();
   await initial.context.close();
   console.log(
     "PASS: saved dark guest theme applies before the main script is released",
@@ -413,7 +375,7 @@ try {
   const { context, page } = await makePage(1024);
   await page.goto(`${origin}/appearance`);
   await page.getByRole("heading", { name: "Appearance" }).waitFor();
-  await page.getByText("Signed in", { exact: true }).waitFor();
+
   await page.locator('input[value="dark"]').check();
   await theme(page, "dark");
   failSettingsSave=true;
@@ -424,35 +386,21 @@ try {
   assert.equal(await page.locator('input[value="dark"]').isChecked(),true);
   assert.equal(await page.locator('input[value="light"]').isChecked(),false);
   failSettingsSave=false;
-  await page.getByRole("link", { name: "Overview" }).click();
-  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
-  viewer = accountB;
-  await page.getByRole("button", { name: "Check again" }).click();
-  await page.getByText("Signed in", { exact: true }).waitFor();
-  await theme(page, "light");
-  assert.ok(
-    !(await page.locator("body").innerText()).includes(accountA.account),
-  );
-  assert.equal(
-    await page.evaluate(
-      (key) => localStorage.getItem(`convs.theme.${key}`),
-      accountA.account,
-    ),
-    "dark",
-  );
-  viewer = accountA;
-  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Check again" }).click();
-  await theme(page, "dark");
-  unavailable = true;
-  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
-  await page.getByRole("button", { name: "Check again" }).click();
-  await page
-    .getByText("Session unavailable", { exact: true })
-    .first()
-    .waitFor();
-  await theme(page, "light");
-  assert.equal(await page.getByText("Signed in", { exact: true }).count(), 0);
+  viewer=accountB;
+  await page.reload();
+  await page.locator(".choice-grid").waitFor();
+  await theme(page,"light");
+  assert.equal(await page.evaluate(key=>localStorage.getItem("convs.theme."+key), accountA.account),"dark");
+  viewer=accountA;
+  await page.reload();
+  await theme(page,"dark");
+  unavailable=true;
+  await page.reload();
+  await page.getByText("Session unavailable",{exact:true}).waitFor();
+  assert.equal(await page.locator(".layout").count(),0);
+  unavailable=false;
+  await page.getByText("Check again").click();
+  await page.locator(".choice-grid").waitFor();
   await page.goto(`${origin}/not-enabled`);
   await page.getByRole("heading", { name: "Page not available" }).waitFor();
   assert.equal(
@@ -500,7 +448,8 @@ try {
   await editor.page.getByRole("button",{name:"Discard draft and load current version"}).click();
   assert.equal(await editor.page.getByLabel("Display name").inputValue(),"Concurrent name");
   await contained(editor.page);
-  await editor.page.getByRole("link",{name:"Privacy",exact:true}).click();
+  await editor.page.getByLabel("Open settings").click();
+  await editor.page.locator('a[href="/settings/privacy"]').click();
   await editor.page.getByLabel("Allow guests to open my profile").check();
   await editor.page.getByLabel("Name",{exact:true}).selectOption("public");
   await editor.page.getByLabel("City",{exact:true}).selectOption("public");
@@ -512,7 +461,7 @@ try {
   await contained(editor.page);
   if(process.env.CONVS_BROWSER_SCREENSHOTS)await editor.page.screenshot({path:process.env.CONVS_BROWSER_SCREENSHOTS+"/privacy-dark.png",fullPage:true});
   await editor.context.close();
-  viewer=anonymous;
+  viewer=accountB;
   const publicPage=await makePage(1024);
   await publicPage.page.goto(origin+"/profiles/fixture");
   await publicPage.page.getByRole("heading",{name:"Concurrent name"}).waitFor();

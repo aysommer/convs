@@ -1,3 +1,6 @@
+import { checkHealth, type HealthState } from "@/services/health";
+import { Feedback } from "@/controls/feedback";
+import { en } from "@/i18n";
 import { Skeleton } from "@/app/Skeleton";
 import "./settings.css";
 import "../profile/details.css";
@@ -15,7 +18,41 @@ import { parseSettings } from "@/services/profile";
 import type { Settings as SettingsData } from "@/services/profile";
 
 /** Saves alert preferences and preserves a conflicting draft until the user reloads. */
-export default function Settings(): JSX.Element {
+export default function Settings(props: {
+  session: string;
+  refresh: () => void;
+}): JSX.Element {
+  const [status, setStatus] = createSignal<HealthState>("loading");
+  const [leaving, setLeaving] = createSignal(false);
+  const controller = new AbortController();
+  onCleanup(() => controller.abort());
+  /** Only probe readiness on this page. */
+  async function retry(): Promise<void> {
+    setStatus("loading");
+    const result = await checkHealth(
+      AbortSignal.any([controller.signal, AbortSignal.timeout(4000)]),
+    );
+    if (!controller.signal.aborted) setStatus(result);
+  }
+  onMount(() => void retry());
+  /** Revoke this session before returning to the sign-in page. */
+  async function signOut(): Promise<void> {
+    if (leaving()) return;
+    setLeaving(true);
+    const r = await identityRequest(
+      "sessions/" + props.session,
+      "DELETE",
+      undefined,
+      controller.signal,
+    );
+    if (controller.signal.aborted) return;
+    if (r.ok || r.status === 401) props.refresh();
+    else {
+      setLeaving(false);
+      notify(issue(r.status), true);
+    }
+  }
+
   const [data, setData] = createSignal<SettingsData>();
   const [latest, setLatest] = createSignal<SettingsData>();
   const [busy, setBusy] = createSignal(false);
@@ -87,19 +124,19 @@ export default function Settings(): JSX.Element {
       <Surface>
         <h2>Account and privacy</h2>
         <nav aria-label="Settings categories" class="settings-links">
-          <a href="/account">
+          <a href="/settings/account">
             <strong>Account</strong>
             <span>Address, password and two-factor authentication</span>
           </a>
-          <a href="/appearance">
+          <a href="/settings/appearance">
             <strong>Appearance</strong>
             <span>Light, dark or system theme</span>
           </a>
-          <a href="/privacy">
+          <a href="/settings/privacy">
             <strong>Privacy</strong>
             <span>Profile access and audience controls</span>
           </a>
-          <a href="/account#sessions">
+          <a href="/settings/account#sessions">
             <strong>Sessions</strong>
             <span>Active sessions and sign-out controls</span>
           </a>
@@ -107,13 +144,14 @@ export default function Settings(): JSX.Element {
             <strong>Blocked</strong>
             <span>Review blocked accounts</span>
           </a>
-          <div>
-            <strong>Data</strong>
-            <span>
-              Available when account export and deletion are implemented
-            </span>
-          </div>
         </nav>
+        <Button
+          variant="quiet"
+          disabled={leaving()}
+          onClick={() => void signOut()}
+        >
+          Sign out
+        </Button>
       </Surface>
       <Surface>
         <h2>Alerts</h2>
@@ -237,6 +275,41 @@ export default function Settings(): JSX.Element {
             </form>
           )}
         </Show>
+      </Surface>
+      <Surface class="status-card">
+        <div class="surface-header">
+          <h2>{en.statusTitle}</h2>
+          <Button
+            variant="quiet"
+            disabled={status() === "loading"}
+            onClick={() => void retry()}
+          >
+            {en.retry}
+          </Button>
+        </div>
+        <Feedback
+          kind={
+            status() === "ready"
+              ? "ready"
+              : status() === "loading"
+                ? "loading"
+                : "error"
+          }
+          title={
+            status() === "ready"
+              ? en.ready
+              : status() === "loading"
+                ? en.loading
+                : en.unavailable
+          }
+          description={
+            status() === "ready"
+              ? en.readyDescription
+              : status() === "loading"
+                ? en.loadingDescription
+                : en.unavailableDescription
+          }
+        />
       </Surface>
     </div>
   );

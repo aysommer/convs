@@ -2,7 +2,6 @@ import "./workspace.css";
 import { createSignal, createEffect, For, Show, type JSX } from "solid-js";
 import { en } from "@/i18n";
 import type { Route } from "@/routes/router";
-import type { Viewer } from "@/services/account";
 
 const paths = {
   overview: "M3 10 12 3l9 7v11h-6v-7H9v7H3z",
@@ -39,50 +38,21 @@ export function Icon(props: { name: keyof typeof paths }): JSX.Element {
 
 /** Only static page labels enter the search index. */
 type Page = { route: Route & keyof typeof paths; href: string; label: string };
-const common: [Page, Page] = [
-  { route: "overview", href: "/", label: en.overview },
-  { route: "appearance", href: "/appearance", label: en.appearance },
-];
-const personal: [Page, Page, Page] = [
+const pages: Page[] = [
   { route: "profile", href: "/profile", label: "Profile" },
+  { route: "overview", href: "/", label: en.overview },
   { route: "friends", href: "/friends", label: "Connections" },
-  { route: "settings", href: "/settings", label: "Settings" },
 ];
-
 /** The router owns navigation, session changes and the main focus target. */
 type WorkspaceProps = {
-  viewer?: Viewer | undefined;
-  loading: boolean;
   route: Route;
   navigate: (event: MouseEvent, path: string) => void;
   open: (path: string) => void;
   children: JSX.Element;
 };
 
-/** The overview places this action between its summary and service details. */
-export function AccountAction(
-  props: Pick<WorkspaceProps, "route" | "navigate"> & { member: boolean },
-): JSX.Element {
-  return (
-    <a
-      class="account-action"
-      href="/account"
-      aria-current={props.route === "account" ? "page" : undefined}
-      onClick={(e) => props.navigate(e, "/account")}
-    >
-      <Icon name={props.member ? "profile" : "account"} />
-      {props.member ? en.accountTitle : "Sign in"}
-    </a>
-  );
-}
-
 /** Keeps page search local and discards the query on navigation or session changes. */
 export function Workspace(props: WorkspaceProps): JSX.Element {
-  const member = (): boolean => props.viewer?.kind === "member";
-  const pages = (): Page[] =>
-    member()
-      ? [personal[0], common[0], personal[1], personal[2], common[1]]
-      : common;
   const [query, setQuery] = createSignal("");
   const [expanded, setExpanded] = createSignal(false);
   let input!: HTMLInputElement;
@@ -93,22 +63,12 @@ export function Workspace(props: WorkspaceProps): JSX.Element {
   }
   createEffect(() => {
     void props.route;
-    void props.viewer;
+
     reset();
   });
-  /** Include the account route even when its visible label is Sign in. */
+  /** Limit results to the main navigation. */
   function matches(): Page[] {
-    const index: Page[] = [
-      ...pages(),
-      {
-        route: "account",
-        href: "/account",
-        label: member() ? en.accountTitle : "Sign in",
-      },
-    ];
-    if (member())
-      index.push({ route: "privacy", href: "/privacy", label: "Privacy" });
-    return index.filter((page) =>
+    return pages.filter((page) =>
       (page.label + " " + page.route)
         .toLowerCase()
         .includes(query().trim().toLowerCase()),
@@ -199,31 +159,20 @@ export function Workspace(props: WorkspaceProps): JSX.Element {
             </Show>
           </form>
           <div class="header-account">
-            <Show when={member()}>
-              <a
-                href="/settings"
-                title="Settings"
-                aria-label="Open settings"
-                onClick={(e) => props.navigate(e, "/settings")}
-              >
-                <Icon name="settings" />
-              </a>
-            </Show>
-            <span class="session-state" role="status">
-              {props.viewer
-                ? member()
-                  ? en.signedIn
-                  : en.signedOut
-                : props.loading
-                  ? en.checking
-                  : en.sessionUnavailable}
-            </span>
+            <a
+              href="/settings"
+              title="Settings"
+              aria-label="Open settings"
+              onClick={(e) => props.navigate(e, "/settings")}
+            >
+              <Icon name="settings" />
+            </a>
             <a
               class="user-icon"
-              href="/account"
-              title={en.accountTitle}
-              aria-label={en.accountTitle}
-              onClick={(e) => props.navigate(e, "/account")}
+              href="/profile"
+              title="Profile"
+              aria-label="Profile"
+              onClick={(e) => props.navigate(e, "/profile")}
             >
               <Icon name="profile" />
             </a>
@@ -233,7 +182,7 @@ export function Workspace(props: WorkspaceProps): JSX.Element {
       <div class="layout">
         <aside>
           <nav class="navigation" aria-label={en.navigation}>
-            <For each={pages()}>
+            <For each={pages}>
               {(page) => (
                 <a
                   href={page.href}
@@ -247,13 +196,6 @@ export function Workspace(props: WorkspaceProps): JSX.Element {
               )}
             </For>
           </nav>
-          <Show when={props.route !== "overview"}>
-            <AccountAction
-              member={member()}
-              route={props.route}
-              navigate={props.navigate}
-            />
-          </Show>
         </aside>
         {props.children}
       </div>

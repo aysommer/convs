@@ -1,4 +1,4 @@
-/** Readiness as presented by the overview. */
+/** Readiness as presented in settings. */
 export type HealthState = "loading" | "ready" | "unavailable";
 
 /** Treats missing and malformed readiness responses as unavailable. */
@@ -14,7 +14,7 @@ export function readHealth(value: unknown): HealthState {
   return "unavailable";
 }
 
-/** Checks readiness without cookies, redirects or cached responses. */
+/** Checks readiness without redirects or cached responses. */
 export async function checkHealth(
   signal: AbortSignal,
   request: typeof fetch = fetch,

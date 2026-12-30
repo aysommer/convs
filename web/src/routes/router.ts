@@ -11,6 +11,10 @@ export type Route =
   | "missing";
 /** Matches supported paths without accepting extra path segments. */
 export function routeFor(pathname: string): Route {
+  pathname = pathname.replace(
+    /^\/settings\/(?=(?:account|privacy|appearance)\/?$)/,
+    "/",
+  );
   if (pathname === "/") return "overview";
   if (pathname === "/appearance" || pathname === "/appearance/")
     return "appearance";

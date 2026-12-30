@@ -29,7 +29,7 @@ type GuestProps = { refresh: () => void };
 export default function Guest(props: GuestProps): JSX.Element {
   const [tab, setTab] = createSignal<
     "signin" | "register" | "verify" | "recover" | "reset" | "resend" | "factor"
-  >("signin");
+  >(location.pathname === "/register" ? "register" : "signin");
   const [feedback, setFeedback] = createSignal("");
   const [challenge, setChallenge] = createSignal("");
   const [mode, setMode] = createSignal<
@@ -56,6 +56,11 @@ export default function Guest(props: GuestProps): JSX.Element {
       );
   });
   const switchTab = (value: ReturnType<typeof tab>) => {
+    history.replaceState(
+      null,
+      "",
+      value === "register" ? "/register" : "/login",
+    );
     setTab(value);
     setFeedback("");
     if (value !== "factor") setChallenge("");
@@ -188,7 +193,7 @@ export default function Guest(props: GuestProps): JSX.Element {
               note="Use at least 12 characters for your password."
               action={action(
                 "accounts",
-                () => setTab("verify"),
+                () => switchTab("verify"),
                 "If the account can be created, a confirmation code will be sent.",
               )}
             />
@@ -208,7 +213,7 @@ export default function Guest(props: GuestProps): JSX.Element {
             title="Confirm address"
             action={action(
               "verifications",
-              () => setTab("signin"),
+              () => switchTab("signin"),
               "Address confirmed. You can now sign in.",
             )}
           />
@@ -227,7 +232,7 @@ export default function Guest(props: GuestProps): JSX.Element {
             title="Send code"
             action={action(
               "verifications/resend",
-              () => setTab("verify"),
+              () => switchTab("verify"),
               "If confirmation is needed, a new code will be sent.",
             )}
           />
@@ -239,7 +244,7 @@ export default function Guest(props: GuestProps): JSX.Element {
             title="Send reset code"
             action={action(
               "recovery",
-              () => setTab("reset"),
+              () => switchTab("reset"),
               "If the address belongs to an eligible account, a code will be sent.",
             )}
           />
@@ -258,7 +263,7 @@ export default function Guest(props: GuestProps): JSX.Element {
             title="Reset password"
             action={action(
               "recovery/complete",
-              () => setTab("signin"),
+              () => switchTab("signin"),
               "Password reset. Previous sessions have been revoked.",
             )}
           />

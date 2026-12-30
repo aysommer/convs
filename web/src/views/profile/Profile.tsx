@@ -352,25 +352,6 @@ export default function ProfileEditor(props: ProfileEditorProps): JSX.Element {
             : "Your name, handle and optional personal details."}
         </p>
       </div>
-      <div class="profile-tabs">
-        <a
-          class="text-link"
-          href="/profile"
-          aria-current={!privacy() ? "page" : undefined}
-        >
-          Profile
-        </a>
-        <a
-          class="text-link"
-          href="/privacy"
-          aria-current={privacy() ? "page" : undefined}
-        >
-          Privacy
-        </a>
-        <a class="text-link" href="/settings">
-          Settings
-        </a>
-      </div>
       <Show when={note()}>
         <div
           class="save-note"
