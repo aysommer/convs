@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
+import { testProfiles } from "./profiles.mjs";
 
 export async function testMailSink() {
   const messages = [];
@@ -65,13 +66,13 @@ export async function testIdentity({port,mail,connect,restart}) {
   const password="fixture-password-A!";
   const changed="fixture-password-B!";
   async function req(path,method="GET",body,cookie,expect=200,origin=base){
-    const headers={origin,...(method==="POST"?{"content-type":"application/json"}:{}),...(cookie?{cookie}:{})};
-    const r=await fetch(base+"/api/v1/"+path,{method,headers,...(method==="POST"?{body:JSON.stringify(body??{})}:{}),signal:AbortSignal.timeout(20000)});
-    assert.equal(r.status,expect,`${method} ${path}: ${r.status} expected ${expect}`);
+    const headers={origin,...((method==="POST"||method==="PATCH")?{"content-type":"application/json"}:{}),...(cookie?{cookie}:{})};
+    const r=await fetch(base+"/api/v1/"+path,{method,headers,...((method==="POST"||method==="PATCH")?{body:JSON.stringify(body??{})}:{}),signal:AbortSignal.timeout(20000)});
+    if(Array.isArray(expect))assert.ok(expect.includes(r.status),`${method} ${path}: ${r.status} expected ${expect}`);else assert.equal(r.status,expect,`${method} ${path}: ${r.status} expected ${expect}`);
     assert.match(r.headers.get("cache-control"),/no-store/);
     const set=r.headers.get("set-cookie");
     if(set){assert.match(set,/Secure/);assert.match(set,/HttpOnly/);assert.match(set,/SameSite=Strict/);assert.match(set,/Path=\//);}
-    return { data:r.status===204?null:await r.json(),cookie:set?.split(";")[0] };
+    return { status:r.status,data:r.status===204?null:await r.json(),cookie:set?.split(";")[0] };
   }
   const register={email:"alice@example.test",handle:"alice",display_name:"Alice",password};
   await req("accounts","POST",register,undefined,403,"http://evil.test");
@@ -109,6 +110,7 @@ export async function testIdentity({port,mail,connect,restart}) {
   const code=await mail.code(winner+"@example.test","Verify your address");
   await req("verifications","POST",{token:code},undefined,204);
   const other=(await req("sessions","POST",{identity:winner,password},undefined,204)).cookie;
+  await testProfiles({req,a,other,winner,connect,password});
   await req("sessions/"+current.scope,"DELETE",undefined,other,404);
   await req("sessions/"+sessions.find(s=>!s.current).id,"DELETE",undefined,a,204);
   await req("viewer","GET",undefined,b,401);
