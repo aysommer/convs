@@ -18,18 +18,24 @@ import type { Viewer } from "./account";
 import { loadTheme, resolveTheme, saveTheme, browserStorage } from "./theme";
 import type { ThemePreference } from "./theme";
 import { routeFor } from "./router";
+import { identityRequest, issue } from "./auth";
+import { parseSettings, profileHandle } from "./profile";
 import { Feedback, Surface } from "./components/controls";
 import { en } from "./messages";
 const Overview = lazy(() => import("./screens/Overview"));
 const Appearance = lazy(() => import("./screens/Appearance"));
 const Account = lazy(() => import("./screens/Account"));
+const ProfileEditor = lazy(() => import("./screens/Profile"));
+const PublicProfileScreen = lazy(() => import("./screens/Profile").then(m=>({default:m.PublicProfileScreen})));
+const Settings = lazy(() => import("./screens/Settings"));
 const links = [
   { href: "/", route: "overview", label: en.overview },
   { href: "/appearance", route: "appearance", label: en.appearance },
 ] as const;
 
 export default function App() {
-  const [route, setRoute] = createSignal(routeFor(location.pathname));
+  const [path, setPath] = createSignal(location.pathname);
+  const route=()=>routeFor(path());
   const [status, setStatus] = createSignal<HealthState>("loading");
   const [viewer, setViewer] = createSignal<Viewer>();
   const [viewerLoading, setViewerLoading] = createSignal(true);
@@ -39,6 +45,8 @@ export default function App() {
   const [systemDark, setSystemDark] = createSignal(
     matchMedia("(prefers-color-scheme: dark)").matches,
   );
+  const [themeBusy,setThemeBusy]=createSignal(false);
+  const [themeError,setThemeError]=createSignal("");
   const scope = new AccountScope();
   let active: AbortController | undefined;
   let main!: HTMLElement;
@@ -47,9 +55,27 @@ export default function App() {
     const current = viewer();
     return current?.kind === "member" ? current.account : undefined;
   };
-  function updateTheme(value: ThemePreference) {
-    setTheme(value);
-    saveTheme(browserStorage(), value, account());
+  async function updateTheme(value: ThemePreference) {
+    const current=viewer();
+    if(!current||themeBusy())return;
+    if(current.kind==="anonymous"){
+      setTheme(value);saveTheme(browserStorage(),value);return;
+    }
+    const task=scope.begin();if(!task)return;
+    setThemeBusy(true);setThemeError("");
+    try {
+      const loaded=await identityRequest("me/settings","GET",undefined,task.signal);
+      if(task.signal.aborted)return;
+      const data=loaded.ok?parseSettings(loaded.data):undefined;
+      if(!data){setThemeError("Could not load account preferences.");return;}
+      const r=await identityRequest("me/settings","PATCH",{revision:data.revision,preferences:{...data.preferences,theme:value}},task.signal);
+      if(task.signal.aborted)return;
+      const saved=r.ok?parseSettings(r.data):undefined;
+      if(!saved){
+        setThemeError(r.status===409?"Preferences changed in another session. Choose again to save a new value.":issue(r.status));return;
+      }
+      if(task.commit("settings",saved)){setTheme(saved.preferences.theme);saveTheme(browserStorage(),saved.preferences.theme,current.account);}
+    }finally{if(!task.signal.aborted)setThemeBusy(false);task.finish();}
   }
   createEffect(() => {
     document.documentElement.dataset.theme = resolveTheme(
@@ -69,6 +95,7 @@ export default function App() {
     const controller = new AbortController();
     active = controller;
     scope.invalidate();
+    setThemeBusy(false);setThemeError("");
     setViewer(undefined);
     setViewerLoading(true);
     syncTheme();
@@ -81,18 +108,27 @@ export default function App() {
       if (active === controller && !controller.signal.aborted)
         setStatus(result);
     });
-    const identity = fetchViewer(signal).then((result) => {
+    const identity = fetchViewer(signal).then(async (result) => {
       if (active !== controller || controller.signal.aborted) return;
       scope.switchTo(scopeKey(result));
       setViewer(result);
-      setViewerLoading(false);
       syncTheme();
+      if(result?.kind==="member"){
+        setThemeBusy(true);
+        const r=await identityRequest("me/settings","GET",undefined,signal);
+        if(active!==controller||controller.signal.aborted)return;
+        const settings=r.ok?parseSettings(r.data):undefined;
+        if(settings){setTheme(settings.preferences.theme);saveTheme(browserStorage(),settings.preferences.theme,result.account);}
+        else setThemeError("Could not load account preferences.");
+        setThemeBusy(false);
+      }
+      setViewerLoading(false);
     });
     await Promise.all([health, identity]);
   }
   function changeRoute(path: string) {
     if (location.pathname !== path) history.pushState(null, "", path);
-    setRoute(routeFor(path));
+    setPath(path);
     requestAnimationFrame(() => main.focus());
   }
   function navigate(event: MouseEvent, path: string) {
@@ -113,7 +149,7 @@ export default function App() {
     update();
     media.addEventListener("change", update);
     const pop = () => {
-      setRoute(routeFor(location.pathname));
+      setPath(location.pathname);
       requestAnimationFrame(() => main.focus());
       void refresh();
     };
@@ -184,7 +220,7 @@ export default function App() {
             {en.brand}
             <span aria-hidden="true" class="wordmark-dot" />
           </a>
-          <div class="header-account"><a class="text-link" href="/account" onClick={(event) => navigate(event, "/account")}>{viewer()?.kind === "member" ? en.accountTitle : "Sign in"}</a>
+          <div class="header-account"><Show when={viewer()?.kind==="member"}><a class="text-link" href="/profile" onClick={e=>navigate(e,"/profile")}>Profile</a><a class="text-link" href="/settings" onClick={e=>navigate(e,"/settings")}>Settings</a></Show><a class="text-link" href="/account" onClick={(event) => navigate(event, "/account")}>{viewer()?.kind === "member" ? en.accountTitle : "Sign in"}</a>
           <span class="session-state" role="status">
             <span
               class="session-dot"
@@ -245,8 +281,16 @@ export default function App() {
                 />
               </Match>
               <Match when={route() === "account"}><Account viewer={viewer()} loading={viewerLoading()} refresh={()=>void refresh()}/></Match>
+              <Match when={route()==="profile"||route()==="privacy"||route()==="settings"}>
+                <Show when={viewer()?.kind==="member"&&!viewerLoading()} fallback={<Surface><h1>{viewerLoading()?"Checking session":"Sign in to continue"}</h1><a class="text-link" href="/account">Account</a></Surface>}>
+                  <Show when={route()==="settings"} fallback={<Show when={route() as "profile"|"privacy"} keyed>{section=><ProfileEditor section={section}/>}</Show>}><Settings/></Show>
+                </Show>
+              </Match>
+              <Match when={route()==="public-profile"}>
+                <Show when={viewer()&&!viewerLoading()&&profileHandle(path()) ? path()+":"+(scopeKey(viewer())??"guest") : undefined} keyed fallback={<Surface><p>Checking access…</p></Surface>}>{key=> <PublicProfileScreen handle={profileHandle(key.split(":")[0]??"")!}/>}</Show>
+              </Match>
               <Match when={route() === "appearance"}>
-                <Appearance theme={theme()} choose={updateTheme} />
+                <Appearance theme={theme()} choose={value=>void updateTheme(value)} busy={themeBusy()||viewerLoading()||!viewer()} error={themeError()} member={viewer()?.kind==="member"}/>
               </Match>
             </Switch>
           </Suspense>
