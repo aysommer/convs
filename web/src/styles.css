@@ -511,3 +511,22 @@ main:focus-visible {
 .settings-links > div { opacity:.72; }
 @media(max-width:700px){.profile-fields,.privacy-grid,.preview-grid{grid-template-columns:1fr}.profile-heading{gap:12px}.avatar-placeholder{flex-basis:56px;height:56px}.profile-title h1{font-size:1.35rem}.header-account{justify-content:flex-end;gap:8px}}
 .preview-grid .profile-title h4 { font-size:1rem; line-height:1.3; font-weight:650; }
+
+.connection-actions{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center;margin:.5rem 0}
+.connection-search{display:flex;align-items:flex-end;gap:.75rem;flex-wrap:wrap;margin:.75rem 0}
+.connection-search .field{flex:1;min-width:min(100%,12rem)}
+.person-row{display:flex;gap:.75rem;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:.75rem 0;border-bottom:1px solid var(--color-base-300)}
+.person-name{display:flex;flex-direction:column;min-width:0;overflow-wrap:anywhere;gap:.2rem}
+.person-name small{opacity:.75}
+.connection-actions .check-row{margin:0}
+[aria-pressed=true].btn{border-color:var(--color-primary);color:var(--color-primary)}
+@media (max-width:767px){
+  html{scroll-padding-bottom:84px}
+  .navigation:has(a[href="/friends"]){grid-template-columns:repeat(3,minmax(0,1fr))}
+  .navigation a{min-width:0}
+}
+@media (max-width:260px){
+  html{scroll-padding-bottom:0}
+  .navigation,.navigation:has(a[href="/friends"]){position:static;grid-template-columns:1fr;gap:2px;margin-bottom:12px}
+  .layout{padding-bottom:32px}
+}
