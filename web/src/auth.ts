@@ -1,0 +1,29 @@
+export type ApiResult = { ok: boolean; status: number; data?: unknown };
+export async function identityRequest(
+  path: string, method: "GET" | "POST" | "DELETE",
+  body?: Record<string, string>, signal?: AbortSignal,
+): Promise<ApiResult> {
+  try {
+    const response = await fetch(`/api/v1/${path}`, {
+      method, credentials: "same-origin", cache: "no-store", redirect: "error",
+      ...(method === "POST" ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) } : {}),
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15000)]) : AbortSignal.timeout(15000),
+    });
+    let data: unknown;
+    if (response.status !== 204) data = await response.json();
+    return { ok: response.ok, status: response.status, data };
+  } catch {
+    return { ok: false, status: 0 };
+  }
+}
+export function record(value: unknown): Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) ? value as Record<string, unknown> : {};
+}
+export function issue(status: number): string {
+  if (status === 401) return "The credentials or code could not be accepted. Sign in again if needed.";
+  if (status === 403) return "This action is not available.";
+  if (status === 409) return "This change conflicts with the current account state.";
+  if (status === 422) return "Check the information and try again. A code may have expired.";
+  if (status === 429) return "Too many attempts. Wait a minute before trying again.";
+  return "The request could not be completed. Try again.";
+}
