@@ -1,0 +1,322 @@
+import assert from "node:assert/strict";
+import { createServer } from "node:http";
+import { once } from "node:events";
+import { readFile } from "node:fs/promises";
+import { resolve, extname, sep } from "node:path";
+import { chromium } from "playwright";
+
+const dist = resolve("dist");
+const anonymous = { kind: "anonymous" };
+const accountA = {
+  kind: "member",
+  account: "11111111-1111-4111-8111-111111111111",
+  scope: "33333333-3333-4333-8333-333333333333",
+  policy_revision: 1,
+};
+const accountB = {
+  kind: "member",
+  account: "22222222-2222-4222-8222-222222222222",
+  scope: "44444444-4444-4444-8444-444444444444",
+  policy_revision: 1,
+};
+let viewer = anonymous;
+let unavailable = false;
+let healthStatus = 200;
+const types = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+};
+const server = createServer(async (req, res) => {
+  const url = new URL(req.url, "http://127.0.0.1");
+  res.setHeader("Cache-Control", "no-store");
+  res.setHeader(
+    "Content-Security-Policy",
+    "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
+  );
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  if (url.pathname === "/api/v1/registration") {
+    res.writeHead(200, {"Content-Type":"application/json"});
+    res.end('{"mode":"open"}');
+    return;
+  }
+  if (req.method === "POST" && url.pathname === "/api/v1/accounts") {
+    let body=""; for await (const chunk of req) body+=chunk;
+    const value=JSON.parse(body);
+    assert.equal(value.handle,"fixture");
+    assert.equal(value.email,"fixture@example.test");
+    res.writeHead(202, {"Content-Type":"application/json"});
+    res.end('{"status":"accepted"}');return;
+  }
+  if (url.pathname === "/api/v1/viewer") {
+    res.writeHead(unavailable ? 401 : 200, {
+      "Content-Type": "application/json",
+    });
+    res.end(
+      JSON.stringify(
+        unavailable ? { code: "authentication_required" } : viewer,
+      ),
+    );
+    return;
+  }
+  if (url.pathname === "/api/v1/health/ready") {
+    res.writeHead(healthStatus, { "Content-Type": "application/json" });
+    res.end(
+      healthStatus === 200
+        ? '{"status":"ok"}'
+        : '{"code":"temporarily_unavailable"}',
+    );
+    return;
+  }
+  const path = resolve(dist, `.${url.pathname}`);
+  if (!path.startsWith(dist + sep) && path !== dist) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  try {
+    const file = extname(path) ? path : resolve(dist, "index.html");
+    const bytes = await readFile(file);
+    res.writeHead(200, {
+      "Content-Type": types[extname(file)] ?? "application/octet-stream",
+    });
+    res.end(bytes);
+  } catch {
+    if (!res.headersSent) res.writeHead(404);
+    res.end();
+  }
+});
+server.listen(0, "127.0.0.1");
+await once(server, "listening");
+const origin = `http://127.0.0.1:${server.address().port}`;
+let browser;
+const failures = [];
+const makePage = async (width, height = 900, dpr = 1) => {
+  const context = await browser.newContext({
+    viewport: { width, height },
+    deviceScaleFactor: dpr,
+    colorScheme: "light",
+  });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => failures.push(error.message));
+  page.on("console", (message) => {
+    if (
+      message.type() === "error" &&
+      /Content Security Policy|Refused to/.test(message.text())
+    )
+      failures.push(message.text());
+  });
+  return { context, page };
+};
+async function contained(page) {
+  const overflow = await page.evaluate(() => ({
+    scroll: document.documentElement.scrollWidth,
+    client: document.documentElement.clientWidth,
+  }));
+  assert.ok(
+    overflow.scroll <= overflow.client + 1,
+    `horizontal overflow: ${JSON.stringify(overflow)}`,
+  );
+}
+async function theme(page, value) {
+  await page.waitForFunction(
+    (expected) => document.documentElement.dataset.theme === expected,
+    value,
+  );
+}
+try {
+  browser = await chromium.launch({
+    headless: true,
+    ...(process.env.CONVS_BROWSER_EXECUTABLE
+      ? { executablePath: process.env.CONVS_BROWSER_EXECUTABLE }
+      : {}),
+    args: ["--disable-dev-shm-usage"],
+  });
+  for (const width of [320, 390, 768, 1024, 1440]) {
+    const { context, page } = await makePage(width);
+    await page.goto(origin);
+    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
+    await contained(page);
+    await theme(page, "light");
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    assert.equal(await nav.getByRole("link").count(), 2);
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Overview" })
+        .getAttribute("aria-current"),
+      "page",
+    );
+    await page.keyboard.press("Tab");
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.textContent?.trim()),
+      "Skip to content",
+    );
+    await page.keyboard.press("Enter");
+    assert.equal(
+      await page.evaluate(() => document.activeElement?.id),
+      "main-content",
+    );
+    await nav.getByRole("link", { name: "Appearance" }).focus();
+    await page.keyboard.press("Enter");
+    await page.getByRole("heading", { name: "Appearance" }).waitFor();
+    await page.waitForFunction(
+      () => document.activeElement?.id === "main-content",
+    );
+    const dark = page.locator('input[value="dark"]');
+    await dark.check();
+    await theme(page, "dark");
+    await contained(page);
+    await page.reload();
+    await dark.waitFor();
+    await theme(page, "dark");
+    assert.equal(await dark.isChecked(), true);
+    await page.emulateMedia({ colorScheme: "light" });
+    await theme(page, "dark");
+    await page.locator('input[value="system"]').check();
+    await theme(page, "light");
+    await page.emulateMedia({ colorScheme: "dark" });
+    await theme(page, "dark");
+    await page.locator('input[value="light"]').check();
+    await theme(page, "light");
+    await contained(page);
+    await page.goBack();
+    await page.getByRole("heading", { name: "Overview" }).waitFor();
+    await contained(page);
+    assert.equal(
+      await nav
+        .getByRole("link", { name: "Overview" })
+        .getAttribute("aria-current"),
+      "page",
+    );
+    if (process.env.CONVS_BROWSER_SCREENSHOTS && width === 1440) {
+      await page.screenshot({
+        path: `${process.env.CONVS_BROWSER_SCREENSHOTS}/overview-light.png`,
+        fullPage: true,
+      });
+      await nav.getByRole("link", { name: "Appearance" }).click();
+      await page.locator('input[value="dark"]').check();
+      await theme(page, "dark");
+      await page.screenshot({
+        path: `${process.env.CONVS_BROWSER_SCREENSHOTS}/appearance-dark.png`,
+        fullPage: true,
+      });
+    }
+    await context.close();
+    const zoom = await makePage(Math.floor(width / 2), 450, 2);
+    await zoom.page.goto(`${origin}/appearance`);
+    await zoom.page.getByRole("heading", { name: "Appearance" }).waitFor();
+    await contained(zoom.page);
+    await zoom.page.locator('input[value="dark"]').check();
+    await theme(zoom.page, "dark");
+    await contained(zoom.page);
+    await zoom.context.close();
+    console.log(
+      `PASS: ${width}px layout, keyboard, themes, persisted choice; 2x equivalent viewport`,
+    );
+  }
+  const retry = await makePage(390);
+  await retry.page.goto(origin);
+  await retry.page
+    .getByRole("heading", { name: "Ready", exact: true })
+    .waitFor();
+  healthStatus = 503;
+  await retry.page.getByRole("button", { name: "Check again" }).click();
+  await retry.page
+    .getByRole("heading", { name: "Unavailable", exact: true })
+    .waitFor();
+  healthStatus = 200;
+  await retry.page.getByRole("button", { name: "Check again" }).click();
+  await retry.page
+    .getByRole("heading", { name: "Ready", exact: true })
+    .waitFor();
+  await retry.context.close();
+  console.log("PASS: unavailable state and successful retry");
+  const initial = await makePage(390);
+  await initial.context.addInitScript(() =>
+    localStorage.setItem("convs.theme.guest", "dark"),
+  );
+  let resume;
+  const held = new Promise((resolve) => {
+    resume = resolve;
+  });
+  await initial.page.route(/\/assets\/index-[^/]+\.js$/, async (route) => {
+    await held;
+    await route.continue();
+  });
+  await initial.page.goto(origin, { waitUntil: "commit" });
+  await theme(initial.page, "dark");
+  resume();
+  await initial.page.getByRole("heading", { name: "Overview" }).waitFor();
+  await initial.context.close();
+  console.log(
+    "PASS: saved dark guest theme applies before the main script is released",
+  );
+  viewer = accountA;
+  const { context, page } = await makePage(1024);
+  await page.goto(`${origin}/appearance`);
+  await page.getByRole("heading", { name: "Appearance" }).waitFor();
+  await page.getByText("Signed in", { exact: true }).waitFor();
+  await page.locator('input[value="dark"]').check();
+  await theme(page, "dark");
+  await page.getByRole("link", { name: "Overview" }).click();
+  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
+  viewer = accountB;
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page.getByText("Signed in", { exact: true }).waitFor();
+  await theme(page, "light");
+  assert.ok(
+    !(await page.locator("body").innerText()).includes(accountA.account),
+  );
+  assert.equal(
+    await page.evaluate(
+      (key) => localStorage.getItem(`convs.theme.${key}`),
+      accountA.account,
+    ),
+    "dark",
+  );
+  viewer = accountA;
+  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await theme(page, "dark");
+  unavailable = true;
+  await page.getByRole("heading", { name: "Ready", exact: true }).waitFor();
+  await page.getByRole("button", { name: "Check again" }).click();
+  await page
+    .getByText("Session unavailable", { exact: true })
+    .first()
+    .waitFor();
+  await theme(page, "light");
+  assert.equal(await page.getByText("Signed in", { exact: true }).count(), 0);
+  await page.goto(`${origin}/not-enabled`);
+  await page.getByRole("heading", { name: "Page not available" }).waitFor();
+  assert.equal(
+    await page.getByRole("link", { name: "Go to overview" }).count(),
+    1,
+  );
+  await context.close();
+  console.log(
+    "PASS: account theme isolation, invalid session clearing, disabled route state",
+  );
+  unavailable=false;
+  viewer=anonymous;
+  const authPage=await makePage(320);
+  await authPage.page.goto(origin+"/account");
+  await authPage.page.getByRole("heading",{name:"Sign in",exact:true}).waitFor();
+  await authPage.page.getByRole("button",{name:"Create account",exact:true}).click();
+  await authPage.page.getByLabel("Email address").fill("fixture@example.test");
+  await authPage.page.getByLabel("Handle",{exact:true}).fill("fixture");
+  await authPage.page.getByLabel("Display name").fill("Fixture");
+  await authPage.page.getByLabel("Password",{exact:true}).fill("fixture-password-test");
+  await authPage.page.getByRole("button",{name:"Create account",exact:true}).last().click();
+  await authPage.page.getByRole("heading",{name:"Confirm your address"}).waitFor();
+  assert.equal(new URL(authPage.page.url()).search,"");
+  assert.equal(await authPage.page.locator('input[type="password"]').count(),0);
+  await contained(authPage.page);
+  await authPage.context.close();
+  console.log("PASS: registration form, confirmation transition and narrow account screen");
+  assert.deepEqual(failures, []);
+} finally {
+  await browser?.close();
+  await new Promise((resolve) => server.close(resolve));
+}
