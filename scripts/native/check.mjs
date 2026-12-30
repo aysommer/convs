@@ -267,7 +267,7 @@ try {
   );
   assert.deepEqual(
     versions.rows.map((r) => Number(r.version)),
-    [1, 2, 3, 4, 5],
+    [1, 2, 3, 4, 5, 6],
   );
   if (previous) {
     const backfill = await admin.query("SELECT p.account_id,h.handle FROM convs.profiles p JOIN convs.profile_handles h ON h.account_id=p.account_id JOIN convs.accounts a ON a.id=p.account_id WHERE a.handle='upgrade_fixture'");
@@ -277,17 +277,12 @@ try {
   }
   await admin.end();
   if (previous) {
-    const old = await start(
-      previous,
-      "api",
-      apiPort,
-      env.CONVS_RUNTIME_PASSWORD_FILE,
-    );
-    await stop(old);
+    execute(previous, ["api"], {
+      CONVS_DB_PASSWORD_FILE: env.CONVS_RUNTIME_PASSWORD_FILE,
+      CONVS_PORT: String(apiPort),
+    }, false);
     execute(previous, ["migrate"], {}, false);
-    console.log(
-      "PASS: existing database upgraded, migrations repeat, old API can read compatible schema; old migration is rejected",
-    );
+    console.log("PASS: existing database upgraded, migrations repeat, obsolete API and migrator rejected by compatibility boundary");
   } else {
     console.log(
       "PASS: clean database migrated twice; previous-binary rehearsal skipped",
