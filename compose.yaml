@@ -1,0 +1,229 @@
+name: convs
+
+x-app: &app
+  image: convs-service:local
+  build:
+    context: .
+    dockerfile: deploy/service.Dockerfile
+  init: true
+  read_only: true
+  user: "10001:10001"
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  tmpfs:
+    - /tmp:rw,noexec,nosuid,nodev,size=32m
+  pids_limit: 128
+  mem_limit: 384m
+  cpus: 1.0
+
+x-app-environment: &app-environment
+  CONVS_MODE: development
+  CONVS_DB_HOST: db
+  CONVS_DB_PORT: "5432"
+
+services:
+  bootstrap:
+    <<: *app
+    command: ["init"]
+    user: "0:0"
+    network_mode: none
+    restart: "no"
+    environment:
+      CONVS_MODE: development
+      CONVS_DB_PASSWORD_FILE: /run/convs-admin/password
+      CONVS_RUNTIME_PASSWORD_FILE: /run/convs-runtime/password
+      CONVS_WORKER_PASSWORD_FILE: /run/convs-worker/password
+      CONVS_CURSOR_KEY_FILE: /run/convs-cursor/key
+      CONVS_FACTOR_KEY_FILE: /run/convs-factor/key
+      CONVS_MAIL_KEY_FILE: /run/convs-mail/key
+    volumes:
+      - admin-secret:/run/convs-admin
+      - runtime-secret:/run/convs-runtime
+      - worker-secret:/run/convs-worker
+      - cursor-secret:/run/convs-cursor
+      - factor-secret:/run/convs-factor
+      - mail-secret:/run/convs-mail
+
+  db:
+    image: library/postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
+    environment:
+      POSTGRES_DB: convs
+      POSTGRES_USER: convs_migrator
+      POSTGRES_PASSWORD_FILE: /run/convs-admin/password
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - max_connections=50
+      - -c
+      - log_statement=none
+      - -c
+      - log_min_error_statement=panic
+    networks: [backend]
+    volumes:
+      - database:/var/lib/postgresql
+      - admin-secret:/run/convs-admin:ro
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m
+      - /var/run/postgresql:rw,nosuid,nodev,mode=0775
+    shm_size: 128m
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 1024m
+    cpus: 2.0
+    restart: unless-stopped
+    stop_grace_period: 30s
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "convs_migrator", "-d", "convs"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+
+  migrate:
+    <<: *app
+    command: ["migrate"]
+    depends_on:
+      db:
+        condition: service_healthy
+      bootstrap:
+        condition: service_completed_successfully
+    restart: "no"
+    networks: [backend]
+    environment:
+      <<: *app-environment
+      CONVS_DB_PASSWORD_FILE: /run/convs-admin/password
+      CONVS_RUNTIME_PASSWORD_FILE: /run/convs-runtime/password
+      CONVS_WORKER_PASSWORD_FILE: /run/convs-worker/password
+    volumes:
+      - admin-secret:/run/convs-admin:ro
+      - runtime-secret:/run/convs-runtime:ro
+      - worker-secret:/run/convs-worker:ro
+
+  api:
+    <<: *app
+    command: ["api"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+    networks: [frontend, backend]
+    environment:
+      <<: *app-environment
+      CONVS_DB_PASSWORD_FILE: /run/convs-runtime/password
+      CONVS_MEDIA_DIR: /var/lib/convs/media
+      CONVS_BIND: 0.0.0.0
+      CONVS_CURSOR_KEY_FILE: /run/convs-cursor/key
+      CONVS_HTTP_PORT: "${CONVS_HTTP_PORT:-8080}"
+      CONVS_REGISTRATION_MODE: "${CONVS_REGISTRATION_MODE:-open}"
+      CONVS_FACTOR_KEY_FILE: /run/convs-factor/key
+      CONVS_MAIL_KEY_FILE: /run/convs-mail/key
+    volumes:
+      - runtime-secret:/run/convs-runtime:ro
+      - cursor-secret:/run/convs-cursor:ro
+      - factor-secret:/run/convs-factor:ro
+      - mail-secret:/run/convs-mail:ro
+      - media:/var/lib/convs/media
+    restart: unless-stopped
+    stop_grace_period: 15s
+    healthcheck: &app-health
+      test: ["CMD", "/usr/local/bin/convs", "probe"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 10s
+
+  worker:
+    <<: *app
+    command: ["worker"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+      db:
+        condition: service_healthy
+      mail-test:
+        condition: service_started
+    networks: [backend, mail]
+    environment:
+      <<: *app-environment
+      CONVS_DB_PASSWORD_FILE: /run/convs-worker/password
+      CONVS_MAIL_KEY_FILE: /run/convs-mail/key
+      CONVS_SMTP_HOST: mail-test
+      CONVS_MEDIA_DIR: /var/lib/convs/media
+      CONVS_BIND: 0.0.0.0
+    volumes:
+      - worker-secret:/run/convs-worker:ro
+      - mail-secret:/run/convs-mail:ro
+      - media:/var/lib/convs/media
+    restart: unless-stopped
+    stop_grace_period: 15s
+    healthcheck: *app-health
+
+  mail-test:
+    image: axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+    user: "10001:10001"
+    networks: [mail]
+    environment:
+      MP_DATABASE: /tmp/mail.db
+      MP_MAX_MESSAGES: "100"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=64m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 192m
+    cpus: 0.5
+    restart: unless-stopped
+
+  web:
+    image: convs-web:local
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [frontend]
+    ports:
+      - "127.0.0.1:${CONVS_HTTP_PORT:-8080}:8080"
+    user: "101:101"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,mode=1777,size=32m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 96m
+    cpus: 0.5
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/v1/health/ready"]
+      interval: 5s
+      timeout: 4s
+      retries: 6
+      start_period: 5s
+
+networks:
+  frontend: {}
+  backend:
+    internal: true
+  mail:
+    internal: true
+
+volumes:
+  database:
+  admin-secret:
+  runtime-secret:
+  worker-secret:
+  cursor-secret:
+  factor-secret:
+  mail-secret:
+  media:
