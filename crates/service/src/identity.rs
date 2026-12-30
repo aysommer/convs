@@ -69,7 +69,7 @@ fn email(value: &str) -> Result<String> {
     }
     Ok(s)
 }
-fn handle(value: &str) -> Result<String> {
+pub(crate) fn handle(value: &str) -> Result<String> {
     let s = value.trim().to_ascii_lowercase();
     if !(3..=32).contains(&s.len())
         || !s
@@ -87,7 +87,7 @@ fn identity(value: &str) -> Result<String> {
         handle(value)
     }
 }
-fn member(viewer: Viewer) -> Result<(Uuid, Uuid)> {
+pub(crate) fn member(viewer: Viewer) -> Result<(Uuid, Uuid)> {
     match viewer {
         Viewer::Member { account, scope, .. } => Ok((account.as_uuid(), scope.as_uuid())),
         _ => Err(Code::AuthenticationRequired),
@@ -211,7 +211,7 @@ impl Identity {
 }
 
 #[derive(sqlx::FromRow)]
-struct Account {
+pub(crate) struct Account {
     id: Uuid,
     email: String,
     password_hash: String,
@@ -229,7 +229,7 @@ async fn lock_account(tx: &mut Tx, id: Uuid) -> Result<Account> {
         .map_err(db_error)?
         .ok_or(Code::AuthenticationRequired)
 }
-async fn active_session(tx: &mut Tx, viewer: Viewer, recent: bool) -> Result<Account> {
+pub(crate) async fn active_session(tx: &mut Tx, viewer: Viewer, recent: bool) -> Result<Account> {
     let (id, scope) = member(viewer)?;
     let account = lock_account(tx, id).await?;
     let valid:bool=sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM convs.sessions WHERE id=$1 AND account_id=$2 AND revoked_at IS NULL AND expires_at>now() AND (NOT $3 OR authenticated_at>now()-interval '10 minutes'))")
@@ -377,6 +377,9 @@ async fn register(auth: &Identity, db: &Db, input: Register) -> Result<Response>
     }
     let address = email(&input.email)?;
     let handle = handle(&input.handle)?;
+    if crate::profiles::reserved_handle(&handle) {
+        return Err(Code::InvalidValue);
+    }
     let name = input.display_name.trim();
     if name.is_empty() || name.len() > 160 || name.chars().any(char::is_control) {
         return Err(Code::InvalidValue);
@@ -395,8 +398,18 @@ async fn register(auth: &Identity, db: &Db, input: Register) -> Result<Response>
         }
     }
     let account = Uuid::new_v4();
-    let created=sqlx::query("INSERT INTO convs.accounts(id,email,handle,display_name,password_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING")
-        .bind(account).bind(&address).bind(handle).bind(name).bind(password).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
+    let inserted=sqlx::query("INSERT INTO convs.accounts(id,email,handle,display_name,password_hash) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING")
+        .bind(account).bind(&address).bind(handle).bind(name).bind(password).execute(&mut *tx).await;
+    let created = match inserted {
+        Ok(result) => result.rows_affected(),
+        Err(e)
+            if e.as_database_error()
+                .is_some_and(|e| e.is_unique_violation()) =>
+        {
+            return Ok(accepted());
+        }
+        Err(_) => return Err(Code::Unavailable),
+    };
     if created == 0 {
         return Ok(accepted());
     } // Dropping the transaction restores an unused invitation.
