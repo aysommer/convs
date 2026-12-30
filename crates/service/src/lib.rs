@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+pub mod connections;
 pub mod db;
 pub mod http;
 pub mod idempotency;
