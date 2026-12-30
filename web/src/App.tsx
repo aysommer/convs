@@ -27,6 +27,7 @@ const Appearance = lazy(() => import("./screens/Appearance"));
 const Account = lazy(() => import("./screens/Account"));
 const ProfileEditor = lazy(() => import("./screens/Profile"));
 const PublicProfileScreen = lazy(() => import("./screens/Profile").then(m=>({default:m.PublicProfileScreen})));
+const Friends = lazy(() => import("./screens/Friends"));
 const Settings = lazy(() => import("./screens/Settings"));
 const links = [
   { href: "/", route: "overview", label: en.overview },
@@ -241,6 +242,7 @@ export default function App() {
       <div class="layout">
         <nav class="navigation" aria-label={en.navigation}>
           {nav()}
+          <Show when={viewer()?.kind==="member"}><a href="/friends" aria-current={route()==="friends"?"page":undefined} onClick={e=>navigate(e,"/friends")}>Connections</a></Show>
         </nav>
         <main id="main-content" ref={main} tabindex="-1">
           <Suspense
@@ -286,8 +288,9 @@ export default function App() {
                   <Show when={route()==="settings"} fallback={<Show when={route() as "profile"|"privacy"} keyed>{section=><ProfileEditor section={section}/>}</Show>}><Settings/></Show>
                 </Show>
               </Match>
+              <Match when={route()==="friends"}><Show when={viewer()?.kind==="member"&&!viewerLoading()} fallback={<Surface><h1>Sign in to continue</h1><a href="/account">Account</a></Surface>}><Friends/></Show></Match>
               <Match when={route()==="public-profile"}>
-                <Show when={viewer()&&!viewerLoading()&&profileHandle(path()) ? path()+":"+(scopeKey(viewer())??"guest") : undefined} keyed fallback={<Surface><p>Checking access…</p></Surface>}>{key=> <PublicProfileScreen handle={profileHandle(key.split(":")[0]??"")!}/>}</Show>
+                <Show when={viewer()&&!viewerLoading()&&profileHandle(path()) ? path()+":"+(scopeKey(viewer())??"guest") : undefined} keyed fallback={<Surface><p>Checking access…</p></Surface>}>{key=> <PublicProfileScreen handle={profileHandle(key.split(":")[0]??"")!} account={account()}/>}</Show>
               </Match>
               <Match when={route() === "appearance"}>
                 <Appearance theme={theme()} choose={value=>void updateTheme(value)} busy={themeBusy()||viewerLoading()||!viewer()} error={themeError()} member={viewer()?.kind==="member"}/>
