@@ -208,7 +208,13 @@ async fn guard(State(state): State<AppState>, mut req: Request, next: Next) -> R
         v.to_str()
             .ok()
             .and_then(|v| v.parse::<u64>().ok())
-            .is_none_or(|v| v > MAX_BYTES)
+            .is_none_or(|v| {
+                v > if req.uri().path() == "/api/v1/photos/upload" {
+                    crate::photos::LIMIT as u64
+                } else {
+                    MAX_BYTES
+                }
+            })
     }) {
         error(Code::TooLarge, id, None)
     } else if !is_health && state.rate.check_global(Instant::now()).is_err() {
@@ -312,7 +318,9 @@ fn protect(router: Router<AppState>, state: AppState) -> Router {
 pub fn routes(state: AppState, include_viewer: bool) -> Router {
     let router = base_routes(include_viewer);
     let router = if include_viewer && state.identity.is_some() {
-        crate::connections::routes(crate::profiles::routes(crate::identity::routes(router)))
+        crate::moderation::routes(crate::connections::routes(crate::profiles::routes(
+            crate::photos::routes(crate::identity::routes(router)),
+        )))
     } else {
         router
     };

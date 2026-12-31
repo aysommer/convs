@@ -267,7 +267,7 @@ try {
   );
   assert.deepEqual(
     versions.rows.map((r) => Number(r.version)),
-    [1, 2, 3, 4, 5, 6],
+    [1, 2, 3, 4, 5, 6, 7, 8],
   );
   if (previous) {
     const backfill = await admin.query("SELECT p.account_id,h.handle FROM convs.profiles p JOIN convs.profile_handles h ON h.account_id=p.account_id JOIN convs.accounts a ON a.id=p.account_id WHERE a.handle='upgrade_fixture'");
@@ -384,7 +384,7 @@ try {
   console.log(
     "PASS: real worker restart delivers one internal receipt; unknown session rejected",
   );
-  await testIdentity({port:apiPort,mail,connect,restart:async(mode)=>{
+  await testIdentity({port:apiPort,mail,connect,provisionStaff:(id,role)=>execute(binary,["staff-grant",id,role]),restart:async(mode)=>{
     await stop(api);
     env.CONVS_REGISTRATION_MODE=mode;
     api=await start(binary,"api",apiPort,env.CONVS_RUNTIME_PASSWORD_FILE);

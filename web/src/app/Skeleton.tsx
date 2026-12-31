@@ -5,6 +5,7 @@ import "./skeleton.css";
 /** Each row follows the corresponding control's height and width. */
 const layouts = {
   overview: ["summary"],
+  photos: ["title", "tabs", "gallery"],
   appearance: ["title", "description", "legend", "choices"],
   account: ["title", "tabs", "legend", "field", "field", "button"],
   security: ["title", "legend", "person", "button", "legend", "field", "field"],

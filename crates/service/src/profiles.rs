@@ -41,6 +41,8 @@ pub fn reserved_handle(handle: &str) -> bool {
             | "profiles"
             | "friends"
             | "connections"
+            | "moderation"
+            | "staff"
             | "me"
             | "system"
             | "moderator"
@@ -276,7 +278,7 @@ impl Stored {
     }
 }
 const BY_ID: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision,p.list_rules,false AS friend,ARRAY[]::text[] AS member_rule_keys FROM convs.accounts a JOIN convs.profiles p ON p.account_id=a.id WHERE a.id=$1 AND a.verified_at IS NOT NULL";
-const BY_HANDLE: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision,p.list_rules,convs.are_friends(a.id,$2::uuid) AS friend,ARRAY(SELECT key FROM jsonb_each_text(p.list_rules) WHERE convs.in_friend_list(a.id,$2::uuid,value)) AS member_rule_keys FROM convs.profile_handles h JOIN convs.accounts a ON a.id=h.account_id JOIN convs.profiles p ON p.account_id=a.id WHERE h.handle=$1 AND a.verified_at IS NOT NULL AND ($2::uuid IS NOT NULL OR p.guest_visible) AND ($2 IS NULL OR NOT convs.is_blocked(a.id,$2))";
+const BY_HANDLE: &str = "SELECT a.id,a.handle,a.display_name,p.fields,p.audiences,p.interactions,p.guest_visible,p.directory_visible,p.revision,p.settings,p.settings_revision,p.list_rules,convs.are_friends(a.id,$2::uuid) AS friend,ARRAY(SELECT key FROM jsonb_each_text(p.list_rules) WHERE convs.in_friend_list(a.id,$2::uuid,value)) AS member_rule_keys FROM convs.profile_handles h JOIN convs.accounts a ON a.id=h.account_id JOIN convs.profiles p ON p.account_id=a.id WHERE h.handle=$1 AND a.verified_at IS NOT NULL AND ($2::uuid IS NOT NULL OR p.guest_visible) AND ($2 IS NULL OR NOT convs.is_blocked(a.id,$2)) AND (a.id=$2 OR convs.profile_available(a.id)) AND NOT convs.has_sanction($2,'suspend')";
 async fn own(tx: &mut Tx, viewer: Viewer) -> Result<Stored> {
     let (id, _) = identity::member(viewer)?;
     sqlx::query_as(BY_ID)
@@ -372,6 +374,10 @@ fn parse<T: for<'a> Deserialize<'a>>(value: Value) -> Result<T> {
 }
 async fn profile_update(tx: &mut Tx, viewer: Viewer, input: UpdateProfile) -> Result<Value> {
     let stored = own(tx, viewer).await?;
+    crate::moderation::new_social_write(tx, stored.id).await?;
+    if !crate::moderation::controls(tx).await?.profile_edits_enabled {
+        return Err(Code::Denied);
+    }
     if stored.revision != input.revision {
         return Err(Code::Conflict);
     }
@@ -470,7 +476,8 @@ async fn mutate(
                         if !exists{return Err(Code::InvalidValue);}
                     }
                     stored.member_rule_keys=stored.list_rules.0.iter().filter(|(_,id)|Some(**id)==preview.list).map(|(key,_)|key.clone()).collect();
-                    let current = stored.project(preview.role);
+                    let available:bool=sqlx::query_scalar("SELECT convs.profile_available($1)").bind(stored.id).fetch_one(&mut *tx).await.map_err(db)?;
+                    let current = if available{stored.project(preview.role)}else{None};
                     if let Some(privacy) = preview.privacy {
                         privacy.validate_lists(&mut tx,stored.id).await?;
                         stored.guest_visible = privacy.guest_visible;
@@ -480,7 +487,7 @@ async fn mutate(
                         stored.list_rules = sqlx::types::Json(privacy.list_rules);
                         stored.member_rule_keys=stored.list_rules.0.iter().filter(|(_,id)|Some(**id)==preview.list).map(|(key,_)|key.clone()).collect();
                     }
-                    json!({"current":current,"profile":stored.project(preview.role)})
+                    json!({"current":current,"profile":if available{stored.project(preview.role)}else{None}})
                 }
                 _ => return Err(Code::NotFound),
             };

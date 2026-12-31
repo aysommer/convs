@@ -1,9 +1,11 @@
+import { testPhotos } from "./photos.mjs";
 import { createServer } from "node:net";
 import { once } from "node:events";
 import { setTimeout as sleep } from "node:timers/promises";
 import { createHmac } from "node:crypto";
 import assert from "node:assert/strict";
 import { testProfiles } from "./profiles.mjs";
+import {testModeration} from "./moderation.mjs";
 import { testConnections } from "./connections.mjs";
 
 export async function testMailSink() {
@@ -62,7 +64,7 @@ function totp(encoded) {
   return String((digest.readUInt32BE(digest[19]&15)&0x7fffffff)%1000000).padStart(6,"0");
 }
 
-export async function testIdentity({port,mail,connect,restart}) {
+export async function testIdentity({port,mail,connect,restart,provisionStaff}) {
   const base=`http://127.0.0.1:${port}`;
   const password="fixture-password-A!";
   const changed="fixture-password-B!";
@@ -111,8 +113,10 @@ export async function testIdentity({port,mail,connect,restart}) {
   const code=await mail.code(winner+"@example.test","Verify your address");
   await req("verifications","POST",{token:code},undefined,204);
   const other=(await req("sessions","POST",{identity:winner,password},undefined,204)).cookie;
+  await testPhotos({req,base,a,other,winner,connect});
   await testProfiles({req,a,other,winner,connect,password});
   await testConnections({req,a,other,winner,connect,password});
+  await testModeration({req,a,other,connect,password,totp,provisionStaff});
   await req("sessions/"+current.scope,"DELETE",undefined,other,404);
   await req("sessions/"+sessions.find(s=>!s.current).id,"DELETE",undefined,a,204);
   await req("viewer","GET",undefined,b,401);

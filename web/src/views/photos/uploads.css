@@ -1,0 +1,22 @@
+.photo-upload {
+  border: 1px dashed var(--line);
+  border-radius: 16px;
+  padding: 1rem;
+  overflow-wrap: anywhere;
+}
+.photo-upload label {
+  display: grid;
+  gap: 12px;
+}
+.photo-upload input {
+  max-width: 100%;
+  min-width: 0;
+}
+.photo-upload input::file-selector-button {
+  color: var(--color-primary);
+  cursor: pointer;
+  margin-right: 10px;
+}
+.photo-upload progress {
+  max-width: 100%;
+}

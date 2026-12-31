@@ -1,0 +1,97 @@
+.photos,
+.photos form,
+.photo-view form {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.photos form,
+.photo-view form {
+  margin-block: 12px;
+  gap: 12px;
+}
+.photos form .action {
+  justify-self: start;
+}
+.photos summary,
+.photo-view summary {
+  cursor: pointer;
+  font-weight: 500;
+  color: var(--color-primary);
+  padding-block: 8px;
+}
+.photos label,
+.photo-view label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.photos label:has([type="checkbox"]) {
+  display: flex;
+  align-items: center;
+}
+:is(.photos, .photo-view)
+  :is(
+    input:not([type="checkbox"], [type="range"], [type="file"]),
+    textarea,
+    select
+  ) {
+  max-width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  color: inherit;
+  background: var(--color-base-100);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+}
+.album-list,
+.photo-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.album-list button {
+  background: var(--tile);
+  border-radius: 24px;
+  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  min-height: 44px;
+  max-width: 100%;
+}
+.album-list button[aria-pressed="true"] {
+  background: var(--selection);
+  color: var(--selected-ink);
+}
+.album-list img {
+  height: 28px;
+  width: 28px;
+  object-fit: cover;
+  border-radius: 50%;
+}
+.photo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(150px, 100%), 1fr));
+  gap: 10px;
+}
+.photo-grid button[data-photo] {
+  aspect-ratio: 1;
+  cursor: pointer;
+  overflow: hidden;
+  border-radius: 16px;
+  background: var(--tile);
+}
+.photo-grid img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+@media (max-width: 500px) {
+  .photo-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

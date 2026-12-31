@@ -7,6 +7,7 @@ export type Route =
   | "privacy"
   | "settings"
   | "friends"
+  | "photos"
   | "public-profile"
   | "missing";
 /** Matches supported paths without accepting extra path segments. */
@@ -19,6 +20,7 @@ export function routeFor(pathname: string): Route {
   if (pathname === "/appearance" || pathname === "/appearance/")
     return "appearance";
   if (pathname === "/account" || pathname === "/account/") return "account";
+  if (pathname === "/photos" || pathname === "/photos/") return "photos";
   if (pathname === "/friends" || pathname === "/friends/") return "friends";
   if (pathname === "/profile" || pathname === "/profile/") return "profile";
   if (pathname === "/privacy" || pathname === "/privacy/") return "privacy";

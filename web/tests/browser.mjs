@@ -315,7 +315,7 @@ try {
     const {context,page}=await makePage(width);
     await page.goto(origin);
     await page.locator(".overview-summary").waitFor();
-    assert.equal(await page.locator(".navigation a").count(),3);
+    assert.equal(await page.locator(".navigation a").count(),4);
     assert.equal(await page.locator(".session-state,.account-action,.status-card").count(),0);
     await contained(page);
     const search=page.getByRole("searchbox");

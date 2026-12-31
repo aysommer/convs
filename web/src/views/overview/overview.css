@@ -81,3 +81,25 @@ main:has(> .home) {
     min-height: 0;
   }
 }
+
+.status-editor {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.status-editor input {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--tile);
+  color: inherit;
+}
+.status-editor p {
+  margin-block: 12px;
+}
+.status-editor button {
+  text-align: left;
+  overflow-wrap: anywhere;
+  max-width: 100%;
+}

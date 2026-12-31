@@ -4,6 +4,7 @@ import { en } from "@/i18n";
 import type { Route } from "@/routes/router";
 
 const paths = {
+  photos: "M3 4h18v16H3zM3 16l5-5 5 5 3-3 5 5M16 8h.1",
   overview: "M3 10 12 3l9 7v11h-6v-7H9v7H3z",
   appearance:
     "M12 3a9 9 0 1 0 0 18 2 2 0 0 0 2-3c-1-2 0-3 2-3h1a5 5 0 0 0 5-5C21 6 17 3 12 3ZM7 11h.3M10 7.5h.3M15 7.5h.3M18 11h.3",
@@ -42,6 +43,7 @@ const pages: Page[] = [
   { route: "profile", href: "/profile", label: "Profile" },
   { route: "overview", href: "/", label: en.overview },
   { route: "friends", href: "/friends", label: "Connections" },
+  { route: "photos", href: "/photos", label: "Photos" },
 ];
 /** The router owns navigation, session changes and the main focus target. */
 type WorkspaceProps = {

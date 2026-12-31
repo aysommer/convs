@@ -12,7 +12,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 pub const DATABASE_NAME: &str = "convs";
 pub const ADMIN_ROLE: &str = "convs_migrator";
 pub const RUNTIME_ROLE: &str = "convs_runtime";
-pub const SCHEMA_VERSION: i32 = 2; // Compatibility epoch. Additive migrations preserve it.
+pub const SCHEMA_VERSION: i32 = 3; // Compatibility epoch. Additive migrations preserve it.
 pub const WORKER_ROLE: &str = "convs_worker";
 pub mod ids;
 

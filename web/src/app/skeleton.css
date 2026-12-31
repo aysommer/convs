@@ -252,3 +252,11 @@ main.access-page {
 .access-page [data-loading="credentials"] {
   margin-top: -8px;
 }
+.placeholder [data-block="gallery"] {
+  height: 164px;
+  background: repeating-linear-gradient(
+    90deg,
+    var(--tile) 0 calc(25% - 10px),
+    transparent calc(25% - 10px) 25%
+  );
+}

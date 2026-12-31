@@ -40,6 +40,7 @@ const ProfileEditor = lazy(() => import("@/views/profile/Edit"));
 const Privacy = lazy(() => import("@/views/profile/Privacy"));
 const PublicProfileScreen = lazy(() => import("@/views/profile/PublicProfile"));
 const Friends = lazy(() => import("@/views/friends/Friends"));
+const Photos = lazy(() => import("@/views/photos/Photos"));
 const Settings = lazy(() => import("@/views/settings"));
 /** Coordinates routing, account-scoped requests and the active theme. */
 export default function App(): JSX.Element {
@@ -333,6 +334,9 @@ export default function App(): JSX.Element {
                       session={session()}
                       refresh={() => void refresh()}
                     />
+                  </Match>
+                  <Match when={route() === "photos"}>
+                    <Photos />
                   </Match>
                   <Match when={route() === "friends"}>
                     <Friends />

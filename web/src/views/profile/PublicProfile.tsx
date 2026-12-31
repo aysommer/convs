@@ -80,6 +80,9 @@ export default function PublicProfileScreen(
         {(x) => (
           <>
             <ProfileCard profile={x()} />
+            <a class="text-link" href={"/photos?owner=" + x().id}>
+              Photos
+            </a>
             <Suspense fallback={<Skeleton kind="people" />}>
               <Show when={props.account && props.account !== x().id}>
                 <RelationshipControls

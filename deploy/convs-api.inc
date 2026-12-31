@@ -1,0 +1,12 @@
+limit_req zone=identity_limit burst=20 nodelay;
+resolver 127.0.0.11 valid=10s ipv6=off;
+set $backend http://api:8080;
+proxy_pass $backend;
+proxy_http_version 1.1;
+proxy_set_header Host $host;
+proxy_set_header Connection "";
+proxy_set_header X-Forwarded-For $remote_addr;
+proxy_set_header X-Forwarded-Proto $scheme;
+proxy_hide_header Cache-Control;
+proxy_connect_timeout 3s;
+proxy_send_timeout 5s;

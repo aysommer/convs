@@ -129,7 +129,7 @@ impl Db {
     pub async fn ready(&self) -> bool {
         matches!(timeout(Duration::from_secs(2), async {
             let mut connection=self.acquire().await?;
-            sqlx::query_as::<_,(i32,i32,bool)>("SELECT f.schema_version, d.version, to_regclass('convs.accounts') IS NOT NULL AND to_regclass('convs.sessions') IS NOT NULL AND to_regclass('convs.auth_mail') IS NOT NULL AND to_regclass('convs.profiles') IS NOT NULL AND to_regclass('convs.profile_handles') IS NOT NULL AND to_regclass('convs.friendships') IS NOT NULL AND to_regclass('convs.friend_lists') IS NOT NULL FROM convs.foundation f CROSS JOIN convs.data_foundation d WHERE f.singleton AND d.singleton")
+            sqlx::query_as::<_,(i32,i32,bool)>("SELECT f.schema_version, d.version, to_regclass('convs.accounts') IS NOT NULL AND to_regclass('convs.sessions') IS NOT NULL AND to_regclass('convs.auth_mail') IS NOT NULL AND to_regclass('convs.profiles') IS NOT NULL AND to_regclass('convs.profile_handles') IS NOT NULL AND to_regclass('convs.friendships') IS NOT NULL AND to_regclass('convs.friend_lists') IS NOT NULL AND to_regclass('convs.host_controls') IS NOT NULL AND to_regclass('convs.moderation_cases') IS NOT NULL AND to_regclass('convs.sanctions') IS NOT NULL AND to_regclass('convs.photos') IS NOT NULL FROM convs.foundation f CROSS JOIN convs.data_foundation d WHERE f.singleton AND d.singleton")
                 .fetch_one(&mut *connection).await
         }).await, Ok(Ok((SCHEMA_VERSION, 2, true))))
     }
@@ -232,6 +232,14 @@ pub async fn migrate() -> Result<()> {
             GRANT UPDATE (accepted) ON convs.friendships TO convs_runtime;
             GRANT UPDATE (name) ON convs.friend_lists TO convs_runtime;
             GRANT EXECUTE ON FUNCTION convs.are_friends(uuid,uuid), convs.is_blocked(uuid,uuid), convs.in_friend_list(uuid,uuid,text), convs.can_see_field(uuid,uuid,text) TO convs_runtime;
+            GRANT SELECT, INSERT, UPDATE, DELETE ON convs.albums, convs.photos, convs.album_grants, convs.saved_photos, convs.portraits TO convs_runtime;
+            GRANT EXECUTE ON FUNCTION convs.album_visible(convs.albums,uuid) TO convs_runtime;
+            GRANT SELECT ON convs.host_controls, convs.staff_roles, convs.moderation_cases, convs.sanctions, convs.moderation_audit TO convs_runtime;
+            GRANT UPDATE (revision,registration_paused,new_connections_enabled,profile_edits_enabled,uploads_enabled,pending_requests,follows,reports_per_day,tickets_per_day) ON convs.host_controls TO convs_runtime;
+            GRANT INSERT ON convs.moderation_cases, convs.sanctions, convs.moderation_audit TO convs_runtime;
+            GRANT UPDATE (assigned_to,status,public_reply,updated_at) ON convs.moderation_cases TO convs_runtime;
+            GRANT UPDATE (reversed_at) ON convs.sanctions TO convs_runtime;
+            GRANT EXECUTE ON FUNCTION convs.has_sanction(uuid,text), convs.profile_available(uuid) TO convs_runtime;
             GRANT SELECT ON convs.auth_mail TO convs_worker;
             GRANT UPDATE (payload,available_at,lease_id,leased_until,attempts,delivered_at) ON convs.auth_mail TO convs_worker;").execute(&mut *tx).await?;
         tx.commit().await?; Ok(())

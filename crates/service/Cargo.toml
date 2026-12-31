@@ -21,6 +21,7 @@ serde_json.workspace = true
 sha2.workspace = true
 hmac.workspace = true
 base64.workspace = true
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 
 [dev-dependencies]
 tower = { version = "0.5", features = ["util"] }

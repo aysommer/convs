@@ -129,6 +129,24 @@ async fn apply(tx: &mut Tx, actor: Uuid, target: Uuid, change: Change) -> Result
     }
     let (lo, hi) = pair(actor, target);
     let relation = before.relation(actor);
+    let controls = if matches!(change.action, Request | Accept | Follow) {
+        crate::moderation::new_social_write(tx, actor).await?;
+        let available: bool = sqlx::query_scalar("SELECT convs.profile_available($1)")
+            .bind(target)
+            .fetch_one(&mut **tx)
+            .await
+            .map_err(db)?;
+        if !available {
+            return Err(Code::NotFound);
+        }
+        let controls = crate::moderation::controls(tx).await?;
+        if !controls.new_connections_enabled {
+            return Err(Code::Denied);
+        }
+        Some(controls)
+    } else {
+        None
+    };
     match change.action {
         Request => {
             if relation == "none" {
@@ -139,7 +157,7 @@ async fn apply(tx: &mut Tx, actor: Uuid, target: Uuid, change: Change) -> Result
                 .fetch_one(&mut **tx)
                 .await
                 .map_err(db)?;
-                if count >= 200 {
+                if count >= i64::from(controls.as_ref().ok_or(Code::Denied)?.pending_requests) {
                     return Err(Code::Conflict);
                 }
                 sqlx::query(
@@ -153,7 +171,13 @@ async fn apply(tx: &mut Tx, actor: Uuid, target: Uuid, change: Change) -> Result
                 .map_err(db)?;
             }
             if change.follow {
-                add_follow(tx, actor, target).await?;
+                add_follow(
+                    tx,
+                    actor,
+                    target,
+                    controls.as_ref().ok_or(Code::Denied)?.follows,
+                )
+                .await?;
             }
         }
         Accept => {
@@ -190,7 +214,15 @@ async fn apply(tx: &mut Tx, actor: Uuid, target: Uuid, change: Change) -> Result
                 }
             }
         }
-        Follow => add_follow(tx, actor, target).await?,
+        Follow => {
+            add_follow(
+                tx,
+                actor,
+                target,
+                controls.as_ref().ok_or(Code::Denied)?.follows,
+            )
+            .await?
+        }
         Unfollow => {
             sqlx::query("DELETE FROM convs.follows WHERE actor_id=$1 AND target_id=$2")
                 .bind(actor)
@@ -267,7 +299,7 @@ async fn apply(tx: &mut Tx, actor: Uuid, target: Uuid, change: Change) -> Result
     }
     state(tx, actor, target).await?.value(actor)
 }
-async fn add_follow(tx: &mut Tx, a: Uuid, b: Uuid) -> Result<()> {
+async fn add_follow(tx: &mut Tx, a: Uuid, b: Uuid, limit: i32) -> Result<()> {
     let exists: bool = sqlx::query_scalar(
         "SELECT EXISTS(SELECT 1 FROM convs.follows WHERE actor_id=$1 AND target_id=$2)",
     )
@@ -284,7 +316,7 @@ async fn add_follow(tx: &mut Tx, a: Uuid, b: Uuid) -> Result<()> {
         .fetch_one(&mut **tx)
         .await
         .map_err(db)?;
-    if count >= 5000 {
+    if count >= i64::from(limit) {
         return Err(Code::Conflict);
     }
     sqlx::query(
@@ -370,6 +402,9 @@ async fn people(tx: &mut Tx, actor: Uuid, owner: Uuid, filter: Filter) -> Result
     if filter.q.len() > 120 || filter.offset > 10000 {
         return Err(Code::InvalidValue);
     }
+    if owner != actor || matches!(filter.kind, Kind::Recommendations) {
+        crate::moderation::social_read(tx, actor).await?;
+    }
     if owner != actor && !matches!(filter.kind, Kind::Friends | Kind::Mutual) {
         return Err(Code::NotFound);
     }
@@ -400,7 +435,7 @@ async fn people(tx: &mut Tx, actor: Uuid, owner: Uuid, filter: Filter) -> Result
        SELECT a.id,a.handle,CASE WHEN NOT $5 AND convs.can_see_field(a.id,$1,'display_name') THEN a.display_name END AS display_name
        FROM candidates c JOIN convs.accounts a ON a.id=c.id
        WHERE a.verified_at IS NOT NULL AND ($5 OR NOT convs.is_blocked(a.id,$1))
-       AND ($2=$1 OR (convs.can_see_field($2,$1,'friends') AND convs.can_see_field(a.id,$1,'friends') AND NOT convs.is_blocked($2,a.id)))
+       AND ($2=$1 OR (convs.profile_available(a.id) AND convs.can_see_field($2,$1,'friends') AND convs.can_see_field(a.id,$1,'friends') AND NOT convs.is_blocked($2,a.id)))
        AND (NOT $6 OR convs.are_friends(a.id,$1))
        AND (NOT $7 OR (convs.can_see_field(a.id,$1,'display_name') AND NOT EXISTS(SELECT 1 FROM convs.friendships f WHERE f.low_id=least(a.id,$1) AND f.high_id=greatest(a.id,$1)) AND NOT EXISTS(SELECT 1 FROM convs.follows WHERE actor_id=$1 AND target_id=a.id) AND NOT EXISTS(SELECT 1 FROM convs.dismissed_people WHERE actor_id=$1 AND target_id=a.id)))
        ) SELECT id,handle,display_name FROM projected WHERE strpos(lower(coalesce(display_name,'')||' '||handle),lower($3))>0 OR $3=''

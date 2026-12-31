@@ -372,7 +372,7 @@ struct Otp {
 }
 
 async fn register(auth: &Identity, db: &Db, input: Register) -> Result<Response> {
-    if auth.mode == Registration::Closed {
+    if auth.mode == Registration::Closed || crate::moderation::registration_paused(db).await? {
         return Err(Code::Denied);
     }
     let address = email(&input.email)?;
@@ -388,10 +388,16 @@ async fn register(auth: &Identity, db: &Db, input: Register) -> Result<Response>
     auth.limit("register-global", "", 20)?;
     let password = auth.passwords.hash(input.password).await?;
     let mut tx = db.begin().await.map_err(db_error)?;
+    if crate::moderation::controls(&mut tx)
+        .await?
+        .registration_paused
+    {
+        return Err(Code::Denied);
+    }
     if auth.mode == Registration::InviteOnly || input.invitation.is_some() {
         let digest = crypto::digest(input.invitation.as_deref().ok_or(Code::Denied)?)
             .map_err(|_| Code::Denied)?;
-        let rows=sqlx::query("UPDATE convs.invitations SET consumed_at=now() WHERE digest=$1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now()")
+        let rows=sqlx::query("UPDATE convs.invitations SET consumed_at=now() WHERE digest=$1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at>now() AND NOT convs.has_sanction(inviter_id,'suspend') AND NOT convs.has_sanction(inviter_id,'restrict')")
             .bind(digest).execute(&mut *tx).await.map_err(db_error)?.rows_affected();
         if rows != 1 {
             return Err(Code::Denied);
@@ -738,6 +744,13 @@ async fn invite(auth: &Identity, db: &Db, viewer: Viewer) -> Result<Response> {
     auth.limit("invite", &id.to_string(), 5)?;
     let mut tx = db.begin().await.map_err(db_error)?;
     active_session(&mut tx, viewer, false).await?;
+    crate::moderation::new_social_write(&mut tx, id).await?;
+    if crate::moderation::controls(&mut tx)
+        .await?
+        .registration_paused
+    {
+        return Err(Code::Denied);
+    }
     let count:i64=sqlx::query_scalar("SELECT count(*) FROM convs.invitations WHERE inviter_id=$1 AND revoked_at IS NULL AND consumed_at IS NULL AND expires_at>now()").bind(id).fetch_one(&mut *tx).await.map_err(db_error)?;
     if count >= 10 {
         return Err(Code::Throttled);
@@ -865,7 +878,11 @@ async fn read(
         return error(Code::Unavailable, id, None);
     };
     if uri.path() == "/api/v1/registration" {
-        return display(json!({"mode":auth.mode.name()}));
+        return match crate::moderation::registration_paused(&state.db).await {
+            Ok(true) => display(json!({"mode":"closed"})),
+            Ok(false) => display(json!({"mode":auth.mode.name()})),
+            Err(e) => error(e, id, None),
+        };
     }
     let which = uri.path().rsplit('/').next().unwrap_or("");
     list(&state.db, viewer, which)

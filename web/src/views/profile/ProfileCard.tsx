@@ -24,6 +24,13 @@ export function ProfileCard(props: ProfileCardProps): JSX.Element {
     <Surface class="profile-card">
       <div class="profile-heading">
         <div class="avatar-placeholder" aria-hidden="true">
+          <Show when={!props.compact}>
+            <img
+              src={"/api/v1/photos/" + props.profile.id + "/portrait"}
+              alt=""
+              onError={(e) => (e.currentTarget.hidden = true)}
+            />
+          </Show>
           {initials() || "@"}
         </div>
         <div class="profile-title">

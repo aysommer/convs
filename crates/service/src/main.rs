@@ -31,6 +31,7 @@ async fn main() {
         "api" => serve(Role::Api).await,
         "worker" => serve(Role::Worker).await,
         "probe" => probe().await,
+        "staff-grant" | "staff-revoke" => staff_command(&command).await,
         _ => Err(io::Error::new(io::ErrorKind::InvalidInput, "unknown command").into()),
     };
     if result.is_err() {
@@ -47,6 +48,16 @@ async fn main() {
         );
         std::process::exit(1);
     }
+}
+
+async fn staff_command(command: &str) -> Result<()> {
+    let args: Vec<String> = env::args().skip(2).collect();
+    let expected = if command == "staff-grant" { 2 } else { 1 };
+    if args.len() != expected {
+        return Err(io::Error::other("invalid staff command arguments").into());
+    }
+    let account = uuid::Uuid::parse_str(&args[0])?;
+    convs_service::moderation::provision_staff(account, args.get(1).map(String::as_str)).await
 }
 
 fn listen_address() -> Result<SocketAddr> {
@@ -116,6 +127,17 @@ async fn serve(role: Role) -> Result<()> {
         );
     }
     let (stop, receiver) = tokio::sync::watch::channel(false);
+    if is_api {
+        let store = db.clone();
+        tokio::spawn(async move {
+            loop {
+                if convs_service::photos::sweep(&store).await.is_err() {
+                    eprintln!("Photo cleanup deferred");
+                }
+                tokio::time::sleep(Duration::from_secs(3600)).await;
+            }
+        });
+    }
     let mail_worker = if role == Role::Worker {
         let mail = MailWorker::from_env(vault("CONVS_MAIL_KEY_FILE")?)
             .map_err(|_| io::Error::other("mail initialization failed"))?;

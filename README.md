@@ -1,6 +1,12 @@
 # convs
 
-Local development foundation. The overview checks service readiness, and appearance settings support light, dark and system themes. Account creation, sign-in, recovery and session controls are available. Profile editing, privacy controls and account preferences are available. Friend requests, follows, private friend lists and blocking are available. Publishing, media and messaging are not yet enabled.
+Sign in to manage your profile, connections and photo albums. Settings contains privacy, appearance, session controls and service readiness. The service also exposes reporting, support and moderation APIs.
+
+## Local access
+
+The default stack provisions the verified, non-staff account `convs_test` after migrations. It preserves existing credentials and skips creation if the handle or address is taken. Keep the gateway on loopback. Do not expose this development stack to a public network or use it for real user data.
+
+Before upgrading an existing installation, stop the old services with `docker compose down` and preserve the database, credentials and media volumes. Back up the database and media together.
 
 ## Start
 
@@ -63,3 +69,5 @@ Account registration and security settings are described in [Accounts and sessio
 See [Profiles and preferences](docs/profiles.md) for profile visibility, handles and preferences.
 
 See [Connections](docs/connections.md) for friendship, follow, list and block behavior.
+
+See [Moderation and support](docs/moderation.md) for staff provisioning, case review, sanctions and host controls.

@@ -1,0 +1,40 @@
+.modal-box:has(.photo-view) {
+  width: min(94vw, 52rem);
+  max-width: none;
+}
+.photo-view {
+  display: grid;
+  gap: 14px;
+  overflow-wrap: anywhere;
+}
+.photo-view .action {
+  justify-self: start;
+}
+.picture-frame {
+  max-height: 52vh;
+  overflow: auto;
+  background: var(--color-base-200);
+  border-radius: 14px;
+}
+.picture-frame img {
+  display: block;
+  width: 100%;
+  height: auto;
+  max-height: 52vh;
+  object-fit: contain;
+}
+.picture-frame.enlarged img {
+  max-width: none;
+  max-height: none;
+  width: auto;
+}
+.portrait-crop {
+  width: min(100%, 240px);
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 50%;
+  margin: 12px auto;
+}
+.photo-view input[type="range"] {
+  width: 100%;
+}

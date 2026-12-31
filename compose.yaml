@@ -106,10 +106,56 @@ services:
       - runtime-secret:/run/convs-runtime:ro
       - worker-secret:/run/convs-worker:ro
 
+  # The development stack always provisions a local test account. Keep it on loopback.
+  demo-user:
+    image: library/postgres:18.7-bookworm@sha256:d010eedf02d9fddccef1645e12d6ea4154b2b412606e130bc2149740613fcbc0
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks: [backend]
+    user: "10001:10001"
+    environment:
+      PGHOST: db
+      PGUSER: convs_runtime
+      PGDATABASE: convs
+    volumes:
+      - runtime-secret:/run/convs-runtime:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        export PGPASSWORD="$$(cat /run/convs-runtime/password)"
+        exec psql -v ON_ERROR_STOP=1 -X <<'SQL'
+        -- Verify only the row inserted by this run. Preserve existing accounts and aliases.
+        DO $$seed$$
+        DECLARE created uuid;
+        BEGIN
+            INSERT INTO convs.accounts (id, email, handle, display_name, password_hash)
+            SELECT '126fa9ed-5811-4934-b7be-b3ee52f8ec17', 'demo@example.test', 'convs_test',
+                   'Demo User', '$$argon2id$$v=19$$m=32768,t=3,p=1$$nhBrBMpdurK8oFe+cs1bZw$$1kvU7MRUV0kSbQXdrdh/5BjG8Lf0QRUMKynMgKzd3Wc'
+            WHERE NOT EXISTS (SELECT FROM convs.profile_handles WHERE handle = 'convs_test')
+            ON CONFLICT DO NOTHING
+            RETURNING id INTO created;
+            IF created IS NOT NULL THEN
+                UPDATE convs.accounts SET verified_at = now() WHERE id = created;
+            ELSIF NOT EXISTS (
+                SELECT FROM convs.accounts WHERE id = '126fa9ed-5811-4934-b7be-b3ee52f8ec17'
+                    AND handle = 'convs_test' AND email = 'demo@example.test'
+            ) THEN
+                RAISE WARNING 'Demo identity unavailable. Existing account preserved.';
+            END IF;
+        END
+        $$seed$$;
+        SQL
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
   api:
     <<: *app
     command: ["api"]
     depends_on:
+      demo-user:
+        condition: service_completed_successfully
       migrate:
         condition: service_completed_successfully
       db:
